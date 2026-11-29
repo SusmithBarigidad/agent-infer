@@ -31,10 +31,16 @@ pub struct MetricsSnapshot {
     pub active_requests: u64,
     pub waiting_requests: u64,
     pub prompt_tokens_total: u64,
+    pub prefill_tokens_computed_total: u64,
+    pub redundant_prefill_tokens_total: u64,
     pub generated_tokens_total: u64,
     pub prefix_cache_hits: u64,
     pub prefix_cache_misses: u64,
     pub prefix_cached_tokens_reused: u64,
+    pub coalesced_requests_total: u64,
+    pub coalesced_tokens_saved_total: u64,
+    pub coalesce_bypassed_deadline_total: u64,
+    pub coalesce_leader_failovers_total: u64,
     pub kv_evictions_total: u64,
     pub preemptions_total: u64,
     pub scheduler_steps_total: u64,
@@ -60,10 +66,16 @@ pub struct MetricsRegistry {
     pub active_requests: AtomicU64,
     pub waiting_requests: AtomicU64,
     pub prompt_tokens_total: AtomicU64,
+    pub prefill_tokens_computed_total: AtomicU64,
+    pub redundant_prefill_tokens_total: AtomicU64,
     pub generated_tokens_total: AtomicU64,
     pub prefix_cache_hits: AtomicU64,
     pub prefix_cache_misses: AtomicU64,
     pub prefix_cached_tokens_reused: AtomicU64,
+    pub coalesced_requests_total: AtomicU64,
+    pub coalesced_tokens_saved_total: AtomicU64,
+    pub coalesce_bypassed_deadline_total: AtomicU64,
+    pub coalesce_leader_failovers_total: AtomicU64,
     pub kv_evictions_total: AtomicU64,
     pub preemptions_total: AtomicU64,
     pub scheduler_steps_total: AtomicU64,
@@ -96,10 +108,16 @@ impl MetricsRegistry {
             active_requests: AtomicU64::new(0),
             waiting_requests: AtomicU64::new(0),
             prompt_tokens_total: AtomicU64::new(0),
+            prefill_tokens_computed_total: AtomicU64::new(0),
+            redundant_prefill_tokens_total: AtomicU64::new(0),
             generated_tokens_total: AtomicU64::new(0),
             prefix_cache_hits: AtomicU64::new(0),
             prefix_cache_misses: AtomicU64::new(0),
             prefix_cached_tokens_reused: AtomicU64::new(0),
+            coalesced_requests_total: AtomicU64::new(0),
+            coalesced_tokens_saved_total: AtomicU64::new(0),
+            coalesce_bypassed_deadline_total: AtomicU64::new(0),
+            coalesce_leader_failovers_total: AtomicU64::new(0),
             kv_evictions_total: AtomicU64::new(0),
             preemptions_total: AtomicU64::new(0),
             scheduler_steps_total: AtomicU64::new(0),
@@ -126,10 +144,16 @@ impl MetricsRegistry {
             active_requests: self.active_requests.load(Ordering::Relaxed),
             waiting_requests: self.waiting_requests.load(Ordering::Relaxed),
             prompt_tokens_total: self.prompt_tokens_total.load(Ordering::Relaxed),
+            prefill_tokens_computed_total: self.prefill_tokens_computed_total.load(Ordering::Relaxed),
+            redundant_prefill_tokens_total: self.redundant_prefill_tokens_total.load(Ordering::Relaxed),
             generated_tokens_total: self.generated_tokens_total.load(Ordering::Relaxed),
             prefix_cache_hits: self.prefix_cache_hits.load(Ordering::Relaxed),
             prefix_cache_misses: self.prefix_cache_misses.load(Ordering::Relaxed),
             prefix_cached_tokens_reused: self.prefix_cached_tokens_reused.load(Ordering::Relaxed),
+            coalesced_requests_total: self.coalesced_requests_total.load(Ordering::Relaxed),
+            coalesced_tokens_saved_total: self.coalesced_tokens_saved_total.load(Ordering::Relaxed),
+            coalesce_bypassed_deadline_total: self.coalesce_bypassed_deadline_total.load(Ordering::Relaxed),
+            coalesce_leader_failovers_total: self.coalesce_leader_failovers_total.load(Ordering::Relaxed),
             kv_evictions_total: self.kv_evictions_total.load(Ordering::Relaxed),
             preemptions_total: self.preemptions_total.load(Ordering::Relaxed),
             scheduler_steps_total: self.scheduler_steps_total.load(Ordering::Relaxed),
@@ -160,10 +184,14 @@ impl MetricsRegistry {
              agent_infer_active_requests {}\n\
              agent_infer_waiting_requests {}\n\
              agent_infer_prompt_tokens_total {}\n\
+             agent_infer_prefill_tokens_computed_total {}\n\
+             agent_infer_redundant_prefill_tokens_total {}\n\
              agent_infer_generated_tokens_total {}\n\
              agent_infer_prefix_cache_hits_total {}\n\
              agent_infer_prefix_cache_misses_total {}\n\
              agent_infer_prefix_cached_tokens_reused_total {}\n\
+             agent_infer_coalesced_requests_total {}\n\
+             agent_infer_coalesced_tokens_saved_total {}\n\
              agent_infer_kv_evictions_total {}\n\
              agent_infer_preemptions_total {}\n\
              agent_infer_scheduler_steps_total {}\n\
@@ -183,10 +211,14 @@ impl MetricsRegistry {
             s.active_requests,
             s.waiting_requests,
             s.prompt_tokens_total,
+            s.prefill_tokens_computed_total,
+            s.redundant_prefill_tokens_total,
             s.generated_tokens_total,
             s.prefix_cache_hits,
             s.prefix_cache_misses,
             s.prefix_cached_tokens_reused,
+            s.coalesced_requests_total,
+            s.coalesced_tokens_saved_total,
             s.kv_evictions_total,
             s.preemptions_total,
             s.scheduler_steps_total,

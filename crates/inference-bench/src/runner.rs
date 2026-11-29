@@ -8,15 +8,77 @@ use inference_executor::{
 };
 use inference_memory::BlockPool;
 use inference_metrics::{MetricsRegistry, SloConfig};
-use inference_scheduler::{InferenceEngine, SchedulerConfig, TokenEvent};
+use inference_scheduler::{ChunkedPrefillPolicy, InferenceEngine, SchedulerConfig, TokenEvent};
 use serde::{Deserialize, Serialize};
 
 use crate::workload::{generate_workload, WorkloadKind};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct CiStats {
+    pub mean: f64,
+    pub ci95_half: f64,
+    pub p50: f64,
+    pub p95: f64,
+    pub p99: f64,
+}
+
+/// Computes mean, 95% Student-t confidence interval half-width, and P50/P95/P99 quantiles.
+pub fn compute_ci95(samples: &[f64]) -> CiStats {
+    if samples.is_empty() {
+        return CiStats {
+            mean: 0.0,
+            ci95_half: 0.0,
+            p50: 0.0,
+            p95: 0.0,
+            p99: 0.0,
+        };
+    }
+    let n = samples.len() as f64;
+    let mean = samples.iter().sum::<f64>() / n;
+    let var = if samples.len() > 1 {
+        samples.iter().map(|&x| (x - mean) * (x - mean)).sum::<f64>() / (n - 1.0)
+    } else {
+        0.0
+    };
+    let se = (var / n).sqrt();
+    // Two-tailed 95% Student-t critical values for df = n - 1
+    let t_crit = match samples.len() {
+        1 => 0.0,
+        2 => 12.706,
+        3 => 4.303,
+        4 => 3.182,
+        5 => 2.776,
+        6 => 2.571,
+        7 => 2.447,
+        8 => 2.365,
+        9 => 2.306,
+        10 => 2.262,
+        11..=15 => 2.160,
+        16..=25 => 2.086,
+        _ => 1.960,
+    };
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let q = |p: f64| -> f64 {
+        let idx = ((p * (sorted.len() - 1) as f64).round() as usize).min(sorted.len() - 1);
+        sorted[idx]
+    };
+    CiStats {
+        mean,
+        ci95_half: t_crit * se,
+        p50: q(0.50),
+        p95: q(0.95),
+        p99: q(0.99),
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BenchmarkReport {
     pub workload: String,
     pub requests: usize,
+    pub total_prompt_tokens: u64,
+    pub prefill_tokens_computed: u64,
+    pub redundant_prefill_tokens: u64,
     pub total_generated_tokens: u64,
     pub wall_time_ms: f64,
     pub rps: f64,
@@ -32,7 +94,12 @@ pub struct BenchmarkReport {
     pub sched_step_p99_us: u64,
     pub radix_lookup_p99_us: u64,
     pub prefix_hit_rate: f64,
+    pub token_cache_hit_rate: f64,
     pub prefix_tokens_reused: u64,
+    pub coalesced_requests: u64,
+    pub coalesced_tokens_saved: u64,
+    pub gpu_utilization: f64,
+    pub jains_fairness: f64,
     pub slo_goodput_ratio: f64,
 }
 
@@ -64,35 +131,57 @@ pub async fn run_in_process_workload(
 
     // Submit sequential waves for WarmCache so the first request populates the radix tree
     // before subsequent requests query it; otherwise submit concurrently.
+    let mut normalized_e2e_samples: Vec<f64> = Vec::with_capacity(req_count);
     if matches!(kind, WorkloadKind::WarmCache) && !reqs.is_empty() {
         let mut iter = reqs.into_iter();
         if let Some(first) = iter.next() {
             let mut h = engine.submit(first).unwrap();
             while let Some(ev) = h.rx.recv().await {
-                if matches!(ev, TokenEvent::Finished { .. } | TokenEvent::Error(_)) {
+                if let TokenEvent::Finished { stats, .. } = ev {
+                    let denom = (stats.prompt_tokens + stats.generated_tokens).max(1) as f64;
+                    normalized_e2e_samples.push(stats.e2e_us as f64 / denom);
+                    break;
+                }
+                if matches!(ev, TokenEvent::Error(_)) {
                     break;
                 }
             }
         }
         let handles: Vec<_> = iter.map(|r| engine.submit(r).unwrap()).collect();
-        join_all(handles.into_iter().map(|mut h| async move {
+        let rest = join_all(handles.into_iter().map(|mut h| async move {
+            let mut val = None;
             while let Some(ev) = h.rx.recv().await {
-                if matches!(ev, TokenEvent::Finished { .. } | TokenEvent::Error(_)) {
+                if let TokenEvent::Finished { stats, .. } = ev {
+                    let denom = (stats.prompt_tokens + stats.generated_tokens).max(1) as f64;
+                    val = Some(stats.e2e_us as f64 / denom);
+                    break;
+                }
+                if matches!(ev, TokenEvent::Error(_)) {
                     break;
                 }
             }
+            val
         }))
         .await;
+        normalized_e2e_samples.extend(rest.into_iter().flatten());
     } else {
         let handles: Vec<_> = reqs.into_iter().map(|r| engine.submit(r).unwrap()).collect();
-        join_all(handles.into_iter().map(|mut h| async move {
+        let rest = join_all(handles.into_iter().map(|mut h| async move {
+            let mut val = None;
             while let Some(ev) = h.rx.recv().await {
-                if matches!(ev, TokenEvent::Finished { .. } | TokenEvent::Error(_)) {
+                if let TokenEvent::Finished { stats, .. } = ev {
+                    let denom = (stats.prompt_tokens + stats.generated_tokens).max(1) as f64;
+                    val = Some(stats.e2e_us as f64 / denom);
+                    break;
+                }
+                if matches!(ev, TokenEvent::Error(_)) {
                     break;
                 }
             }
+            val
         }))
         .await;
+        normalized_e2e_samples.extend(rest.into_iter().flatten());
     }
 
     let wall_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -105,10 +194,35 @@ pub async fn run_in_process_workload(
     } else {
         0.0
     };
+    let token_cache_hit_rate = if snap.prompt_tokens_total > 0 {
+        (snap.prefix_cached_tokens_reused as f64 / snap.prompt_tokens_total as f64).min(1.0)
+    } else {
+        0.0
+    };
+    let active_plus_idle = snap.gpu_active_us_total + snap.gpu_idle_us_total;
+    let gpu_utilization = if active_plus_idle > 0 {
+        snap.gpu_active_us_total as f64 / active_plus_idle as f64
+    } else {
+        0.0
+    };
+    let jains_fairness = if !normalized_e2e_samples.is_empty() {
+        let sum: f64 = normalized_e2e_samples.iter().sum();
+        let sum_sq: f64 = normalized_e2e_samples.iter().map(|x| x * x).sum();
+        if sum_sq > 0.0 {
+            (sum * sum) / ((normalized_e2e_samples.len() as f64) * sum_sq)
+        } else {
+            1.0
+        }
+    } else {
+        1.0
+    };
 
     BenchmarkReport {
         workload: kind.label(),
         requests: req_count,
+        total_prompt_tokens: snap.prompt_tokens_total,
+        prefill_tokens_computed: snap.prefill_tokens_computed_total,
+        redundant_prefill_tokens: snap.redundant_prefill_tokens_total,
         total_generated_tokens: snap.generated_tokens_total,
         wall_time_ms: wall_ms,
         rps: (req_count as f64) / (wall_ms / 1000.0).max(1e-6),
@@ -124,7 +238,12 @@ pub async fn run_in_process_workload(
         sched_step_p99_us: snap.scheduler_step_us.p99_us,
         radix_lookup_p99_us: snap.radix_lookup_us.p99_us,
         prefix_hit_rate,
+        token_cache_hit_rate,
         prefix_tokens_reused: snap.prefix_cached_tokens_reused,
+        coalesced_requests: snap.coalesced_requests_total,
+        coalesced_tokens_saved: snap.coalesced_tokens_saved_total,
+        gpu_utilization,
+        jains_fairness,
         slo_goodput_ratio: snap.slo_goodput_ratio,
     }
 }
@@ -254,4 +373,70 @@ pub async fn run_http_benchmark(
         srv_p99
     );
     Ok(())
+}
+
+/// Evaluates `ChunkedPrefillPolicy` variants across repeated trials with 95% confidence intervals.
+pub async fn run_chunked_prefill_study(trials: usize) {
+    let policies = [
+        ("disabled", ChunkedPrefillPolicy::Disabled),
+        ("fixed_equal_split", ChunkedPrefillPolicy::FixedEqualSplit),
+        ("sequential_256", ChunkedPrefillPolicy::SequentialFixed(256)),
+        ("adaptive", ChunkedPrefillPolicy::Adaptive),
+    ];
+    let workloads = [
+        WorkloadKind::MixedPrefillDecode,
+        WorkloadKind::LongContext,
+        WorkloadKind::Concurrent(64),
+    ];
+    println!("| Workload | Policy | Trials | Wall ms (95% CI) | TTFT P50 us (95% CI) | TTFT P99 us (95% CI) | TPOT P99 us (95% CI) | Tok/s (95% CI) |");
+    println!("|---|---|---:|---:|---:|---:|---:|---:|");
+    for w in workloads {
+        for (name, policy) in policies {
+            let mut walls = Vec::with_capacity(trials);
+            let mut ttft50s = Vec::with_capacity(trials);
+            let mut ttft99s = Vec::with_capacity(trials);
+            let mut tpot99s = Vec::with_capacity(trials);
+            let mut toks = Vec::with_capacity(trials);
+            for _ in 0..trials {
+                let cfg = SchedulerConfig {
+                    chunked_prefill_policy: policy,
+                    max_prefill_tokens_per_step: 512,
+                    ..Default::default()
+                };
+                let r = run_in_process_workload(
+                    w,
+                    cfg,
+                    8192,
+                    SimulationTimingMode::ScaledLatency(50),
+                )
+                .await;
+                walls.push(r.wall_time_ms);
+                ttft50s.push(r.ttft_p50_us as f64);
+                ttft99s.push(r.ttft_p99_us as f64);
+                tpot99s.push(r.tpot_p99_us as f64);
+                toks.push(r.output_tok_per_s);
+            }
+            let cw = compute_ci95(&walls);
+            let ct50 = compute_ci95(&ttft50s);
+            let ct99 = compute_ci95(&ttft99s);
+            let cp99 = compute_ci95(&tpot99s);
+            let ctok = compute_ci95(&toks);
+            println!(
+                "| {} | {} | {} | {:.2} ± {:.2} | {:.0} ± {:.0} | {:.0} ± {:.0} | {:.0} ± {:.0} | {:.0} ± {:.0} |",
+                w.label(),
+                name,
+                trials,
+                cw.mean,
+                cw.ci95_half,
+                ct50.mean,
+                ct50.ci95_half,
+                ct99.mean,
+                ct99.ci95_half,
+                cp99.mean,
+                cp99.ci95_half,
+                ctok.mean,
+                ctok.ci95_half
+            );
+        }
+    }
 }

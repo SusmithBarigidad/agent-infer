@@ -6,7 +6,7 @@ pub mod queue;
 pub mod request;
 pub mod scheduler;
 
-pub use config::SchedulerConfig;
+pub use config::{ChunkedPrefillPolicy, CoalesceConfig, SchedulerConfig};
 pub use engine::InferenceEngine;
 pub use request::{
     CancelGuard, InferenceRequest, RequestCompletionStats, RequestError, RequestHandle,

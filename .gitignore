@@ -1,5 +1,6 @@
 /target
 /research/repos
+/research/models
 **/*.rs.bk
 .DS_Store
 *.profraw

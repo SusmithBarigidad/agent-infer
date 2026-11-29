@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -7,11 +8,11 @@ use inference_agent::AgentDagManager;
 use inference_cache::{CacheNamespaceKey, PagedBlockTable, RadixCache, RadixNodeHandle};
 use inference_executor::{ExecutionBatch, ScheduledSeqInput, StepOutput};
 use inference_memory::{BlockPool, PoolStats};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use crate::config::SchedulerConfig;
+use crate::config::{ChunkedPrefillPolicy, SchedulerConfig};
 use crate::request::{InferenceRequest, RequestCompletionStats, RequestError, TokenEvent};
 
 #[derive(Debug, Error)]
@@ -74,6 +75,8 @@ pub struct ContinuousBatchScheduler {
     id_to_seq_id: FxHashMap<String, u64>,
     supports_external_paged_kv: bool,
     scratch_output_map: FxHashMap<u64, Option<u32>>,
+    scratch_step_info: FxHashMap<u64, (usize, bool)>,
+    seen_prefix_blocks: FxHashSet<(CacheNamespaceKey, u64)>,
 }
 
 impl ContinuousBatchScheduler {
@@ -99,6 +102,8 @@ impl ContinuousBatchScheduler {
             id_to_seq_id: FxHashMap::default(),
             supports_external_paged_kv,
             scratch_output_map: FxHashMap::default(),
+            scratch_step_info: FxHashMap::default(),
+            seen_prefix_blocks: FxHashSet::default(),
         }
     }
 
@@ -328,32 +333,104 @@ impl ContinuousBatchScheduler {
 
         let mut token_budget = self.cfg.max_prefill_tokens_per_step.max(1);
         let max_batch = self.cfg.max_batch_size.max(1);
+        let active_decodes = self
+            .running
+            .iter()
+            .filter(|s| s.computed_tokens >= s.req.prompt_tokens.len())
+            .count();
         let eligible_count = (self.running.len() + self.waiting_ready.len()).max(1);
-        let chunk_cap = if self.cfg.enable_chunked_prefill && eligible_count > 1 {
-            (self.cfg.max_prefill_tokens_per_step / eligible_count).max(64)
-        } else {
-            self.cfg.max_prefill_tokens_per_step
+        let chunk_policy = self.cfg.effective_chunk_policy();
+        let chunk_cap = match chunk_policy {
+            ChunkedPrefillPolicy::Disabled => self.cfg.max_prefill_tokens_per_step,
+            ChunkedPrefillPolicy::FixedEqualSplit => {
+                if eligible_count > 1 {
+                    (self.cfg.max_prefill_tokens_per_step / eligible_count).max(64)
+                } else {
+                    self.cfg.max_prefill_tokens_per_step
+                }
+            }
+            ChunkedPrefillPolicy::SequentialFixed(cap) => {
+                cap.clamp(64, self.cfg.max_prefill_tokens_per_step.max(64))
+            }
+            ChunkedPrefillPolicy::Adaptive => {
+                if active_decodes == 0 {
+                    // No active decodes to protect: run full budget sequentially for minimum TTFT.
+                    self.cfg.max_prefill_tokens_per_step
+                } else {
+                    // Scale prefill chunk smoothly with decode load (Sarathi-style stall-free budget).
+                    let min_chunk = self
+                        .cfg
+                        .coalesce
+                        .min_adaptive_chunk_tokens
+                        .min(self.cfg.max_prefill_tokens_per_step);
+                    ((self.cfg.max_prefill_tokens_per_step * 4) / (4 + active_decodes))
+                        .clamp(min_chunk, self.cfg.max_prefill_tokens_per_step)
+                }
+            }
         };
 
         let mut batch_seqs = Vec::with_capacity(self.running.len().min(max_batch) + 8);
         let mut scheduled_seq_ids = Vec::with_capacity(max_batch);
 
-        // 3. Schedule currently running sequences (decode tokens + in-flight prefill chunks).
+        // 3a. Phase A (Decode-First): schedule running decode sequences (1 token each) so
+        // prefill bursts never stall ongoing decode ITL/TPOT.
         let mut r_idx = 0;
         while r_idx < self.running.len() && batch_seqs.len() < max_batch && token_budget > 0 {
             let prompt_len = self.running[r_idx].req.prompt_tokens.len();
             let computed = self.running[r_idx].computed_tokens;
-            let is_prefill = computed < prompt_len;
-            let num_new = if is_prefill {
-                let rem = prompt_len - computed;
-                if self.cfg.enable_chunked_prefill {
-                    rem.min(chunk_cap).min(token_budget)
-                } else {
-                    rem.min(token_budget)
-                }
-            } else {
-                1
-            };
+            if computed < prompt_len {
+                r_idx += 1;
+                continue;
+            }
+            let target_tokens = computed + 1;
+            let current_blocks = self.running[r_idx].block_table.num_blocks();
+            let needed_blocks = target_tokens
+                .div_ceil(self.cfg.block_size_tokens)
+                .saturating_sub(current_blocks);
+            if needed_blocks > 0 && !self.ensure_free_blocks(needed_blocks, Some(&mut r_idx)) {
+                r_idx += 1;
+                continue;
+            }
+            if r_idx >= self.running.len() {
+                break;
+            }
+            if self.running[r_idx]
+                .block_table
+                .ensure_capacity(target_tokens, &mut self.pool)
+                .is_err()
+            {
+                r_idx += 1;
+                continue;
+            }
+            let s = &self.running[r_idx];
+            batch_seqs.push(ScheduledSeqInput {
+                seq_id: s.seq_id,
+                token_ids: vec![*s.all_tokens.last().unwrap_or(&0)],
+                position_offset: computed,
+                total_prompt_len: prompt_len,
+                is_prefill_chunk: false,
+                is_final_prefill_chunk: false,
+                block_table: s.block_table.blocks().to_vec(),
+                temperature: s.req.sampling.temperature,
+                top_p: s.req.sampling.top_p,
+                eos_token_id: s.req.eos_token_id,
+            });
+            scheduled_seq_ids.push(s.seq_id);
+            token_budget -= 1;
+            r_idx += 1;
+        }
+
+        // 3b. Phase B: schedule in-flight running prefill chunks sequentially (head-first).
+        let mut r_idx = 0;
+        while r_idx < self.running.len() && batch_seqs.len() < max_batch && token_budget > 0 {
+            let prompt_len = self.running[r_idx].req.prompt_tokens.len();
+            let computed = self.running[r_idx].computed_tokens;
+            if computed >= prompt_len {
+                r_idx += 1;
+                continue;
+            }
+            let rem = prompt_len - computed;
+            let num_new = rem.min(chunk_cap).min(token_budget);
             if num_new == 0 {
                 r_idx += 1;
                 continue;
@@ -368,6 +445,9 @@ impl ContinuousBatchScheduler {
                 r_idx += 1;
                 continue;
             }
+            if r_idx >= self.running.len() {
+                break;
+            }
             if self.running[r_idx]
                 .block_table
                 .ensure_capacity(target_tokens, &mut self.pool)
@@ -377,19 +457,27 @@ impl ContinuousBatchScheduler {
                 continue;
             }
 
+            let ns = &self.running[r_idx].namespace;
+            let tokens_ref = &self.running[r_idx].all_tokens[..target_tokens];
+            record_prefill_work(
+                self.cfg.block_size_tokens,
+                &self.metrics,
+                &mut self.seen_prefix_blocks,
+                ns,
+                tokens_ref,
+                computed,
+                target_tokens,
+            );
+            let slice_tokens = self.running[r_idx].all_tokens[computed..target_tokens].to_vec();
+
             let s = &self.running[r_idx];
-            let slice_tokens = if is_prefill {
-                s.all_tokens[computed..target_tokens].to_vec()
-            } else {
-                vec![*s.all_tokens.last().unwrap_or(&0)]
-            };
-            let is_final_prefill = is_prefill && target_tokens == prompt_len;
+            let is_final_prefill = target_tokens == prompt_len;
             batch_seqs.push(ScheduledSeqInput {
                 seq_id: s.seq_id,
                 token_ids: slice_tokens,
                 position_offset: computed,
                 total_prompt_len: prompt_len,
-                is_prefill_chunk: is_prefill,
+                is_prefill_chunk: true,
                 is_final_prefill_chunk: is_final_prefill,
                 block_table: s.block_table.blocks().to_vec(),
                 temperature: s.req.sampling.temperature,
@@ -479,10 +567,8 @@ impl ContinuousBatchScheduler {
             let rem_prompt = prompt_len.saturating_sub(candidate.computed_tokens);
             let num_new = if rem_prompt == 0 {
                 1
-            } else if self.cfg.enable_chunked_prefill {
-                rem_prompt.min(chunk_cap).min(token_budget)
             } else {
-                rem_prompt.min(token_budget)
+                rem_prompt.min(chunk_cap).min(token_budget)
             };
 
             let target_tokens = candidate.computed_tokens + num_new;
@@ -509,6 +595,16 @@ impl ContinuousBatchScheduler {
             if candidate.req.agent.has_dag_constraints() {
                 self.dag.mark_running(&candidate.req.request_id);
             }
+
+            record_prefill_work(
+                self.cfg.block_size_tokens,
+                &self.metrics,
+                &mut self.seen_prefix_blocks,
+                &candidate.namespace,
+                &candidate.all_tokens[..target_tokens],
+                candidate.computed_tokens,
+                target_tokens,
+            );
 
             let slice_tokens = candidate.all_tokens[candidate.computed_tokens..target_tokens].to_vec();
             let is_final_prefill = target_tokens >= prompt_len;
@@ -580,29 +676,30 @@ impl ContinuousBatchScheduler {
                 .insert(s_out.seq_id, s_out.sampled_token);
         }
 
+        self.scratch_step_info.clear();
+        for s_in in &prepared.batch.sequences {
+            self.scratch_step_info.insert(
+                s_in.seq_id,
+                (
+                    s_in.position_offset + s_in.token_ids.len(),
+                    s_in.is_prefill_chunk && s_in.is_final_prefill_chunk,
+                ),
+            );
+        }
+
         let mut finished_seq_ids = Vec::new();
         let mut completed_req_ids = Vec::new();
         let mut idx = 0usize;
-        let mut batch_cursor = 0usize;
 
         while idx < self.running.len() {
             let seq_id = self.running[idx].seq_id;
-            // `prepared.batch.sequences` is emitted in `running` order followed by newly admitted;
-            // advance cursor in O(1) amortized instead of O(N^2) linear scan.
-            while batch_cursor < prepared.batch.sequences.len()
-                && prepared.batch.sequences[batch_cursor].seq_id != seq_id
-            {
-                batch_cursor += 1;
-            }
-            let Some(scheduled_input) = prepared.batch.sequences.get(batch_cursor) else {
+            let Some(&(next_computed, is_final_prefill)) = self.scratch_step_info.get(&seq_id)
+            else {
                 idx += 1;
                 continue;
             };
 
-            let is_final_prefill =
-                scheduled_input.is_prefill_chunk && scheduled_input.is_final_prefill_chunk;
-            self.running[idx].computed_tokens =
-                scheduled_input.position_offset + scheduled_input.token_ids.len();
+            self.running[idx].computed_tokens = next_computed;
 
             let sampled = self
                 .scratch_output_map
@@ -753,6 +850,46 @@ impl ContinuousBatchScheduler {
                 let _ = child.tx.send(TokenEvent::Error(RequestError::Cancelled));
                 self.cleanup_sequence(child);
                 self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// Tracks newly computed prefill tokens and detects redundant full-block recomputation
+/// within the same `CacheNamespaceKey` for empirical evaluation.
+fn record_prefill_work(
+    bs: usize,
+    metrics: &inference_metrics::MetricsRegistry,
+    seen_prefix_blocks: &mut FxHashSet<(CacheNamespaceKey, u64)>,
+    ns: &CacheNamespaceKey,
+    tokens_up_to_target: &[u32],
+    old_computed: usize,
+    new_computed: usize,
+) {
+    let delta = new_computed.saturating_sub(old_computed);
+    if delta == 0 {
+        return;
+    }
+    metrics
+        .prefill_tokens_computed_total
+        .fetch_add(delta as u64, Ordering::Relaxed);
+
+    let first_new_block = old_computed / bs;
+    let last_full_block = new_computed / bs;
+    if last_full_block <= first_new_block {
+        return;
+    }
+
+    let mut h = FxHasher::default();
+    for blk_idx in 0..last_full_block {
+        let start = blk_idx * bs;
+        tokens_up_to_target[start..start + bs].hash(&mut h);
+        if blk_idx >= first_new_block {
+            let block_chain_hash = h.finish();
+            if !seen_prefix_blocks.insert((ns.clone(), block_chain_hash)) {
+                metrics
+                    .redundant_prefill_tokens_total
+                    .fetch_add(bs as u64, Ordering::Relaxed);
             }
         }
     }
