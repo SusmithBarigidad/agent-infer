@@ -10,7 +10,7 @@ use std::sync::Arc;
 use axum::Router;
 use inference_executor::{
     CandleDeviceKind, CandleExecutor, GpuProfile, ModelExecutor, ModelPreset,
-    SimulatedGpuExecutor, SimulationTimingMode,
+    PagedCandleQwen3Executor, SimulatedGpuExecutor, SimulationTimingMode,
 };
 use inference_memory::BlockPool;
 use inference_metrics::{MetricsRegistry, SloConfig};
@@ -20,10 +20,11 @@ use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum BackendChoice {
     Simulated,
     Candle,
+    PagedCandle,
 }
 
 #[derive(Debug, Clone)]
@@ -35,6 +36,7 @@ pub struct ServerConfig {
     pub model_preset: ModelPreset,
     pub weights_dir: Option<PathBuf>,
     pub tokenizer_path: Option<PathBuf>,
+    pub dtype: Option<String>,
     pub timing_mode: SimulationTimingMode,
     pub kv_blocks: usize,
     pub scheduler: SchedulerConfig,
@@ -50,6 +52,7 @@ impl Default for ServerConfig {
             model_preset: ModelPreset::Qwen3_0_6B,
             weights_dir: None,
             tokenizer_path: None,
+            dtype: None,
             timing_mode: SimulationTimingMode::ZeroDelay,
             kv_blocks: 4096,
             scheduler: SchedulerConfig::default(),
@@ -88,17 +91,37 @@ pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
         )),
         BackendChoice::Candle => {
             if let Some(ref wdir) = cfg.weights_dir {
-                Arc::new(CandleExecutor::from_safetensors_dir(
+                Arc::new(CandleExecutor::from_safetensors_dir_with_dtype(
                     cfg.device,
                     wdir,
                     cfg.model_preset,
                     cfg.kv_blocks,
+                    cfg.dtype.as_deref(),
                 )?)
             } else {
                 Arc::new(CandleExecutor::new_tiny_deterministic(
                     cfg.device,
                     tokenizer.vocab_size().min(1024),
                     cfg.kv_blocks,
+                )?)
+            }
+        }
+        BackendChoice::PagedCandle => {
+            if let Some(ref wdir) = cfg.weights_dir {
+                Arc::new(PagedCandleQwen3Executor::from_safetensors_dir_with_dtype(
+                    cfg.device,
+                    wdir,
+                    cfg.model_preset,
+                    cfg.kv_blocks,
+                    cfg.scheduler.block_size_tokens,
+                    cfg.dtype.as_deref(),
+                )?)
+            } else {
+                Arc::new(PagedCandleQwen3Executor::new_tiny_deterministic(
+                    cfg.device,
+                    tokenizer.vocab_size().min(1024),
+                    cfg.kv_blocks,
+                    cfg.scheduler.block_size_tokens,
                 )?)
             }
         }

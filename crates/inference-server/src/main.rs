@@ -3,13 +3,22 @@ use std::path::PathBuf;
 use clap::{Parser, ValueEnum};
 use inference_executor::{CandleDeviceKind, ModelPreset, SimulationTimingMode};
 use inference_metrics::init_tracing;
-use inference_scheduler::SchedulerConfig;
+use inference_scheduler::{ChunkedPrefillPolicy, CoalesceConfig, SchedulerConfig};
 use inference_server::{build_app_state, build_router, BackendChoice, ServerConfig};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum CliBackend {
     Simulated,
     Candle,
+    PagedCandle,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliChunkedPolicy {
+    Disabled,
+    FixedEqualSplit,
+    Sequential256,
+    Adaptive,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -50,6 +59,8 @@ struct Args {
     weights_dir: Option<PathBuf>,
     #[arg(long)]
     tokenizer: Option<PathBuf>,
+    #[arg(long)]
+    dtype: Option<String>,
     #[arg(long, value_enum, default_value_t = CliSimMode::Zero)]
     sim_mode: CliSimMode,
     #[arg(long, default_value_t = 4096)]
@@ -58,6 +69,18 @@ struct Args {
     overlap: bool,
     #[arg(long, default_value_t = false)]
     lockfree_queue: bool,
+    #[arg(long, default_value_t = false)]
+    disable_radix_cache: bool,
+    #[arg(long, default_value_t = false)]
+    disable_coalescing: bool,
+    #[arg(long, default_value_t = false)]
+    disable_critical_path: bool,
+    #[arg(long, value_enum, default_value_t = CliChunkedPolicy::Adaptive)]
+    chunked_prefill_policy: CliChunkedPolicy,
+    #[arg(long, default_value_t = 2048)]
+    max_prefill_tokens: usize,
+    #[arg(long, default_value_t = 128)]
+    max_batch_size: usize,
 }
 
 #[tokio::main]
@@ -71,6 +94,7 @@ async fn main() -> anyhow::Result<()> {
         backend: match args.backend {
             CliBackend::Simulated => BackendChoice::Simulated,
             CliBackend::Candle => BackendChoice::Candle,
+            CliBackend::PagedCandle => BackendChoice::PagedCandle,
         },
         device: match args.device {
             CliDevice::Cpu => CandleDeviceKind::Cpu,
@@ -85,6 +109,7 @@ async fn main() -> anyhow::Result<()> {
         },
         weights_dir: args.weights_dir,
         tokenizer_path: args.tokenizer,
+        dtype: args.dtype,
         timing_mode: match args.sim_mode {
             CliSimMode::Zero => SimulationTimingMode::ZeroDelay,
             CliSimMode::Calibrated => SimulationTimingMode::CalibratedLatency,
@@ -93,6 +118,21 @@ async fn main() -> anyhow::Result<()> {
         scheduler: SchedulerConfig {
             enable_overlap_scheduling: args.overlap,
             use_lockfree_queue: args.lockfree_queue,
+            enable_radix_cache: !args.disable_radix_cache,
+            enable_predictive_retention: !args.disable_radix_cache,
+            enable_agent_critical_path: !args.disable_critical_path,
+            max_prefill_tokens_per_step: args.max_prefill_tokens.max(64),
+            max_batch_size: args.max_batch_size.max(1),
+            chunked_prefill_policy: match args.chunked_prefill_policy {
+                CliChunkedPolicy::Disabled => ChunkedPrefillPolicy::Disabled,
+                CliChunkedPolicy::FixedEqualSplit => ChunkedPrefillPolicy::FixedEqualSplit,
+                CliChunkedPolicy::Sequential256 => ChunkedPrefillPolicy::SequentialFixed(256),
+                CliChunkedPolicy::Adaptive => ChunkedPrefillPolicy::Adaptive,
+            },
+            coalesce: CoalesceConfig {
+                enabled: !args.disable_coalescing && !args.disable_radix_cache,
+                ..Default::default()
+            },
             ..Default::default()
         },
     };

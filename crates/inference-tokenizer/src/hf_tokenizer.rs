@@ -13,8 +13,8 @@ impl HfTokenizer {
         let inner = tokenizers::Tokenizer::from_file(path)
             .map_err(|e| TokenizerError::Load(e.to_string()))?;
         let eos_id = eos_token_id
-            .or_else(|| inner.token_to_id("<|endoftext|>"))
             .or_else(|| inner.token_to_id("<|im_end|>"))
+            .or_else(|| inner.token_to_id("<|endoftext|>"))
             .or_else(|| inner.token_to_id("</s>"))
             .unwrap_or(151_645);
         Ok(Self { inner, eos_id })

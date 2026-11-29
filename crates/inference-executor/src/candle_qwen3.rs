@@ -133,50 +133,9 @@ impl CandleExecutor {
         dtype_str: Option<&str>,
     ) -> Result<Self, ExecutorError> {
         let dir = weights_dir.as_ref();
-        let config_path = dir.join("config.json");
-        let cfg_bytes = std::fs::read(&config_path).map_err(|e| {
-            ExecutorError::ModelLoad(format!("failed to read {}: {e}", config_path.display()))
-        })?;
-        let cfg = parse_qwen3_config(&cfg_bytes)?;
-
-        let mut safetensor_files = Vec::new();
-        let single = dir.join("model.safetensors");
-        if single.exists() {
-            safetensor_files.push(single);
-        } else {
-            let entries = std::fs::read_dir(dir).map_err(|e| {
-                ExecutorError::ModelLoad(format!("failed to list {}: {e}", dir.display()))
-            })?;
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.extension().and_then(|s| s.to_str()) == Some("safetensors") {
-                    safetensor_files.push(p);
-                }
-            }
-            safetensor_files.sort();
-        }
-        if safetensor_files.is_empty() {
-            return Err(ExecutorError::ModelLoad(format!(
-                "no .safetensors weight files found in {}",
-                dir.display()
-            )));
-        }
-
+        let (cfg, safetensor_files) = load_qwen3_files(dir)?;
         let device = device_kind.into_device()?;
-        let dtype = match dtype_str {
-            Some("f32") => DType::F32,
-            Some("f16") => DType::F16,
-            Some("bf16") => DType::BF16,
-            Some(other) => {
-                return Err(ExecutorError::ModelLoad(format!(
-                    "unsupported dtype override '{other}' (expected f32, f16, or bf16)"
-                )))
-            }
-            None => match device_kind {
-                CandleDeviceKind::Cpu => DType::F32,
-                CandleDeviceKind::Metal | CandleDeviceKind::Cuda => DType::F16,
-            },
-        };
+        let dtype = resolve_qwen3_dtype(device_kind, dtype_str)?;
         // SAFETY: Weight files are immutable read-only safetensors shards on disk.
         let vb = unsafe {
             VarBuilder::from_mmaped_safetensors(&safetensor_files, dtype, &device)
@@ -275,7 +234,60 @@ fn default_silu() -> candle_nn::Activation {
     candle_nn::Activation::Silu
 }
 
-fn parse_qwen3_config(bytes: &[u8]) -> Result<Qwen3Config, ExecutorError> {
+pub(crate) fn load_qwen3_files(
+    dir: &Path,
+) -> Result<(Qwen3Config, Vec<std::path::PathBuf>), ExecutorError> {
+    let config_path = dir.join("config.json");
+    let cfg_bytes = std::fs::read(&config_path).map_err(|e| {
+        ExecutorError::ModelLoad(format!("failed to read {}: {e}", config_path.display()))
+    })?;
+    let cfg = parse_qwen3_config(&cfg_bytes)?;
+
+    let mut safetensor_files = Vec::new();
+    let single = dir.join("model.safetensors");
+    if single.exists() {
+        safetensor_files.push(single);
+    } else {
+        let entries = std::fs::read_dir(dir).map_err(|e| {
+            ExecutorError::ModelLoad(format!("failed to list {}: {e}", dir.display()))
+        })?;
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|s| s.to_str()) == Some("safetensors") {
+                safetensor_files.push(p);
+            }
+        }
+        safetensor_files.sort();
+    }
+    if safetensor_files.is_empty() {
+        return Err(ExecutorError::ModelLoad(format!(
+            "no .safetensors weight files found in {}",
+            dir.display()
+        )));
+    }
+    Ok((cfg, safetensor_files))
+}
+
+pub(crate) fn resolve_qwen3_dtype(
+    device_kind: CandleDeviceKind,
+    dtype_str: Option<&str>,
+) -> Result<DType, ExecutorError> {
+    match dtype_str {
+        Some("f32") => Ok(DType::F32),
+        Some("f16") => Ok(DType::F16),
+        Some("bf16") => Ok(DType::BF16),
+        Some(other) => Err(ExecutorError::ModelLoad(format!(
+            "unsupported dtype override '{other}' (expected f32, f16, or bf16)"
+        ))),
+        None => Ok(match device_kind {
+            CandleDeviceKind::Cpu => DType::F32,
+            CandleDeviceKind::Metal => DType::F16,
+            CandleDeviceKind::Cuda => DType::BF16,
+        }),
+    }
+}
+
+pub(crate) fn parse_qwen3_config(bytes: &[u8]) -> Result<Qwen3Config, ExecutorError> {
     if let Ok(cfg) = serde_json::from_slice::<Qwen3Config>(bytes) {
         return Ok(cfg);
     }
@@ -358,7 +370,7 @@ impl ModelExecutor for CandleExecutor {
     }
 }
 
-fn sample_from_logits(logits: &[f32], _temperature: f32) -> u32 {
+pub(crate) fn sample_from_logits(logits: &[f32], _temperature: f32) -> u32 {
     logits
         .iter()
         .enumerate()
@@ -367,7 +379,7 @@ fn sample_from_logits(logits: &[f32], _temperature: f32) -> u32 {
         .unwrap_or(0)
 }
 
-fn tiny_qwen3_config(vocab_size: usize) -> Qwen3Config {
+pub(crate) fn tiny_qwen3_config(vocab_size: usize) -> Qwen3Config {
     Qwen3Config {
         vocab_size,
         hidden_size: 64,
@@ -410,7 +422,7 @@ fn ones_tensor(shape: &[usize], device: &Device, dtype: DType) -> candle_core::R
     Tensor::ones(shape, DType::F32, device)?.to_dtype(dtype)
 }
 
-fn build_deterministic_qwen3_tensors(
+pub(crate) fn build_deterministic_qwen3_tensors(
     cfg: &Qwen3Config,
     device: &Device,
     dtype: DType,
