@@ -13,18 +13,42 @@ reproducible baseline CPU measurements for comparison against the Rust crates.
 
 from __future__ import annotations
 
-import array
+import argparse
 import cProfile
 from collections import defaultdict
 import heapq
 import io
 import json
+import math
 import pickle
 import pstats
 import random
 import statistics
 import time
 from typing import Dict, List, Optional, Tuple
+
+
+T_CRIT_95 = {
+    2: 12.706,
+    3: 4.303,
+    4: 3.182,
+    5: 2.776,
+    6: 2.571,
+    7: 2.447,
+    8: 2.365,
+    9: 2.306,
+    10: 2.262,
+}
+
+
+def mean_ci95(vals: List[float]) -> Tuple[float, float]:
+    n = len(vals)
+    m = statistics.mean(vals)
+    if n < 2:
+        return m, 0.0
+    sd = statistics.stdev(vals)
+    t_val = T_CRIT_95.get(n, 2.086 if n <= 25 else 1.960)
+    return m, t_val * (sd / math.sqrt(n))
 
 
 def percentile(sorted_vals: List[float], p: float) -> float:
@@ -314,14 +338,142 @@ def run_cprofile() -> str:
     return buf.getvalue()
 
 
-if __name__ == "__main__":
-    print("=== Empirical Python Control-Plane CPU Benchmarks ===")
-    all_rows = [bench_radix_cache()] + bench_scheduler_concurrency() + bench_ipc_serialization()
-    for row in all_rows:
+def run_parity_bench(trials: int = 10) -> None:
+    trials = max(2, trials)
+    block_size = 16
+    print(
+        "| Operation | Trials | P50 us (95% CI) | P95 us (95% CI) | P99 us (95% CI) | Mean us (95% CI) |"
+    )
+    print("|---|---:|---:|---:|---:|---:|")
+
+    def print_row(op_name: str, trial_summaries: List[Dict[str, float]]) -> None:
+        p50_m, p50_c = mean_ci95([r["p50_us"] for r in trial_summaries])
+        p95_m, p95_c = mean_ci95([r["p95_us"] for r in trial_summaries])
+        p99_m, p99_c = mean_ci95([r["p99_us"] for r in trial_summaries])
+        mn_m, mn_c = mean_ci95([r["mean_us"] for r in trial_summaries])
         print(
-            f"{row['name']:32s} | n={row['count']:4d} | "
-            f"P50={row['p50_us']:8.2f} us | P95={row['p95_us']:8.2f} us | "
-            f"P99={row['p99_us']:8.2f} us | mean={row['mean_us']:8.2f} us"
+            f"| {op_name} | {trials} | {p50_m:.2f} ± {p50_c:.2f} | "
+            f"{p95_m:.2f} ± {p95_c:.2f} | {p99_m:.2f} ± {p99_c:.2f} | {mn_m:.2f} ± {mn_c:.2f} |"
         )
-    print("\n=== cProfile Top 15 CPU Hotspots ===")
-    print(run_cprofile())
+
+    # 1. radix_match_2k_64b: 64 branches x (2048 shared + 256 branch), 500 lookups per trial
+    shared_sys = tuple(range(1000, 3048))
+    branches = [
+        shared_sys + tuple(10000 + b * 512 + i for i in range(256)) for b in range(64)
+    ]
+    radix_trials = []
+    for _ in range(trials):
+        cache = PyRadixCache()
+        for b_idx, seq in enumerate(branches):
+            cache.insert(seq, list(range(b_idx * 3000, b_idx * 3000 + len(seq))))
+        samples = []
+        for i in range(500):
+            query = branches[i % 64] + (99999,) * 16
+            t0 = time.perf_counter_ns()
+            matched, _ = cache.match_prefix(query)
+            t1 = time.perf_counter_ns()
+            assert matched == 2304
+            samples.append((t1 - t0) / 1000.0)
+        radix_trials.append(summarize("radix_match_2k_64b", samples))
+    print_row("radix_match_2k_64b", radix_trials)
+
+    # 2. full_sched_step_c{1,8,32,64,128,256}: (C-1) running decodes + 1 radix-matched waiting request + BlockPool alloc + batch build
+    shared_512 = tuple(range(10, 522))
+    waiting_tokens = shared_512 + tuple(range(9000, 9032))
+    for conc in (1, 8, 32, 64, 128, 256):
+        conc_trials = []
+        for _ in range(trials):
+            samples = []
+            for _step in range(200):
+                sched = PyScheduler(
+                    num_blocks=16384, block_size=block_size, max_batched_tokens=4096
+                )
+                cache = PyRadixCache()
+                warm_blocks = [sched.free_blocks.pop() for _ in range(32)]
+                cache.insert(shared_512, warm_blocks)
+
+                for j in range(conc - 1):
+                    req = PyRequest(f"run-{j}", prompt_len=512, max_tokens=64)
+                    req.computed = 512
+                    req.blocks = [sched.free_blocks.pop() for _ in range(32)]
+                    sched.running.append(req)
+                wreq = PyRequest("wait-new", prompt_len=len(waiting_tokens), max_tokens=16)
+
+                t0 = time.perf_counter_ns()
+                token_budget = sched.max_batched_tokens
+                batch = []
+                # Running decode step
+                for req in sched.running:
+                    if token_budget <= 0:
+                        break
+                    target = req.computed + 1
+                    need_blks = ((target + block_size - 1) // block_size) - len(req.blocks)
+                    if need_blks > 0:
+                        for _ in range(need_blks):
+                            req.blocks.append(sched.free_blocks.pop())
+                    token_budget -= 1
+                    batch.append((req.req_id, 1, req.computed, list(req.blocks)))
+                # Waiting admission with Radix prefix match + BlockPool alloc
+                matched, node = cache.match_prefix(waiting_tokens)
+                usable = min(matched, len(waiting_tokens) - 1)
+                usable = (usable // block_size) * block_size
+                if usable > 0:
+                    wreq.blocks.extend(node.value[: (usable // block_size)] if node.value else [])
+                    wreq.computed = usable
+                rem = min(len(waiting_tokens) - wreq.computed, token_budget)
+                need_blks = ((wreq.computed + rem + block_size - 1) // block_size) - len(wreq.blocks)
+                for _ in range(max(0, need_blks)):
+                    wreq.blocks.append(sched.free_blocks.pop())
+                batch.append((wreq.req_id, rem, wreq.computed, list(wreq.blocks)))
+                t1 = time.perf_counter_ns()
+                samples.append((t1 - t0) / 1000.0)
+            conc_trials.append(summarize(f"full_sched_step_c{conc}", samples))
+        print_row(f"full_sched_step_c{conc}", conc_trials)
+
+    # 3. sse_json_chunk: 2000 OpenAI chat.completion.chunk serializations per trial
+    sse_trials = []
+    for _ in range(trials):
+        samples = []
+        for i in range(2000):
+            delta = 'line\n"x"' if (i % 10 == 0) else " token"
+            t0 = time.perf_counter_ns()
+            _ = json.dumps(
+                {
+                    "id": "chatcmpl-12345",
+                    "object": "chat.completion.chunk",
+                    "model": "Qwen/Qwen3-8B",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"content": delta},
+                            "finish_reason": None,
+                        }
+                    ],
+                },
+                separators=(",", ":"),
+            )
+            t1 = time.perf_counter_ns()
+            samples.append((t1 - t0) / 1000.0)
+        sse_trials.append(summarize("sse_json_chunk", samples))
+    print_row("sse_json_chunk", sse_trials)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Python control-plane CPU profiler")
+    parser.add_argument("--parity", action="store_true", help="Run 10-trial apples-to-apples parity suite")
+    parser.add_argument("--trials", type=int, default=10, help="Number of trials for parity mode")
+    args = parser.parse_args()
+
+    if args.parity:
+        run_parity_bench(args.trials)
+    else:
+        print("=== Empirical Python Control-Plane CPU Benchmarks ===")
+        all_rows = [bench_radix_cache()] + bench_scheduler_concurrency() + bench_ipc_serialization()
+        for row in all_rows:
+            print(
+                f"{row['name']:32s} | n={row['count']:4d} | "
+                f"P50={row['p50_us']:8.2f} us | P95={row['p95_us']:8.2f} us | "
+                f"P99={row['p99_us']:8.2f} us | mean={row['mean_us']:8.2f} us"
+            )
+        print("\n=== cProfile Top 15 CPU Hotspots ===")
+        print(run_cprofile())

@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use inference_bench::ablation::run_ablation_suite;
 use inference_bench::runner::{
     run_candle_validation, run_chunked_prefill_study, run_http_benchmark, run_in_process_workload,
-    run_strategy_comparison,
+    run_parity_bench, run_strategy_comparison,
 };
 use inference_bench::workload::WorkloadKind;
 use inference_executor::SimulationTimingMode;
@@ -53,6 +53,11 @@ enum Command {
     },
     /// Run 5-strategy 10-trial coalescing & critical-path evaluation with 95% CIs (EXP-06)
     CompareStrategies {
+        #[arg(long, default_value_t = 10)]
+        trials: usize,
+    },
+    /// Run EXP-08 Rust-side parity benchmark matching scripts/profile_python_vs_rust.py --parity
+    ParityBench {
         #[arg(long, default_value_t = 10)]
         trials: usize,
     },
@@ -156,6 +161,9 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::CompareStrategies { trials } => {
             run_strategy_comparison(trials).await;
+        }
+        Command::ParityBench { trials } => {
+            run_parity_bench(trials);
         }
     }
     Ok(())

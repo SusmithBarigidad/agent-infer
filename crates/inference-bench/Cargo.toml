@@ -21,6 +21,8 @@ inference-executor = { workspace = true }
 inference-memory = { workspace = true }
 inference-metrics = { workspace = true }
 inference-scheduler = { workspace = true }
+inference-server = { path = "../inference-server" }
+inference-tokenizer = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
@@ -29,8 +31,6 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
-inference-server = { path = "../inference-server" }
-inference-tokenizer = { workspace = true }
 
 [[bench]]
 name = "core_benchmarks"

@@ -1,17 +1,24 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Instant;
 
 use futures::future::join_all;
+use inference_agent::AgentMetadata;
+use inference_cache::{CacheNamespaceKey, KvDtype, RadixCache};
 use inference_executor::{
     CandleDeviceKind, CandleExecutor, GpuProfile, ModelExecutor, ModelPreset,
     SimulatedGpuExecutor, SimulationTimingMode,
 };
 use inference_memory::BlockPool;
 use inference_metrics::{MetricsRegistry, SloConfig};
+use inference_scheduler::scheduler::PendingSubmission;
 use inference_scheduler::{
-    ChunkedPrefillPolicy, CoalesceConfig, InferenceEngine, SchedulerConfig, TokenEvent,
+    ChunkedPrefillPolicy, CoalesceConfig, ContinuousBatchScheduler, InferenceEngine,
+    InferenceRequest, SamplingParams, SchedulerConfig, TokenEvent,
 };
+use inference_server::sse::format_chat_sse_chunk;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
 
 use crate::workload::{generate_workload, WorkloadKind};
 
@@ -590,4 +597,245 @@ pub async fn run_strategy_comparison(trials: usize) {
             );
         }
     }
+}
+
+/// Runs EXP-08 apples-to-apples Rust control-plane parity benchmark matching
+/// `scripts/profile_python_vs_rust.py --parity --trials <N>` on exact operations,
+/// iteration counts, matched percentiles (P50, P95, P99, Mean), and 95% CIs.
+pub fn run_parity_bench(trials: usize) {
+    let trials = trials.max(2);
+    let block_size = 16usize;
+
+    println!(
+        "| Operation | Trials | P50 us (95% CI) | P95 us (95% CI) | P99 us (95% CI) | Mean us (95% CI) |"
+    );
+    println!("|---|---:|---:|---:|---:|---:|");
+
+    let print_row = |op: &str,
+                     p50s: &[f64],
+                     p95s: &[f64],
+                     p99s: &[f64],
+                     means: &[f64]| {
+        let c50 = compute_ci95(p50s);
+        let c95 = compute_ci95(p95s);
+        let c99 = compute_ci95(p99s);
+        let cm = compute_ci95(means);
+        println!(
+            "| {} | {} | {:.2} ± {:.2} | {:.2} ± {:.2} | {:.2} ± {:.2} | {:.2} ± {:.2} |",
+            op,
+            trials,
+            c50.mean,
+            c50.ci95_half,
+            c95.mean,
+            c95.ci95_half,
+            c99.mean,
+            c99.ci95_half,
+            cm.mean,
+            cm.ci95_half,
+        );
+    };
+
+    // 1. radix_match_2k_64b: 64 branches x (2048 shared + 256 unique), 500 lookups per trial
+    let shared_sys: Vec<u32> = (1000..3048).collect();
+    let branches: Vec<Vec<u32>> = (0..64u32)
+        .map(|b| {
+            let mut v = shared_sys.clone();
+            v.extend((0..256u32).map(|i| 10_000 + b * 512 + i));
+            v
+        })
+        .collect();
+    let ns = CacheNamespaceKey::new("Qwen/Qwen3-8B", "default", None, 42, KvDtype::F16);
+
+    let mut r_p50 = Vec::with_capacity(trials);
+    let mut r_p95 = Vec::with_capacity(trials);
+    let mut r_p99 = Vec::with_capacity(trials);
+    let mut r_mean = Vec::with_capacity(trials);
+    for _ in 0..trials {
+        let mut pool = BlockPool::new(ModelPreset::Qwen3_8B.block_config(32768, block_size), 0.95);
+        let mut radix = RadixCache::new(block_size);
+        for seq in &branches {
+            let blks = pool.allocate_many(seq.len() / block_size).unwrap();
+            let _ = radix.insert_prefix(&ns, seq, &blks, &mut pool, 0).unwrap();
+            for b in blks {
+                let _ = pool.dec_ref(b);
+            }
+        }
+        let mut samples = Vec::with_capacity(500);
+        for i in 0..500 {
+            let mut query = branches[i % 64].clone();
+            query.extend(std::iter::repeat_n(99_999u32, 16));
+            let t0 = Instant::now();
+            let pm = radix.match_prefix(&ns, &query, &mut pool).unwrap();
+            let us = t0.elapsed().as_secs_f64() * 1e6;
+            assert_eq!(pm.matched_tokens, 2304);
+            for b in pm.block_ids {
+                let _ = pool.dec_ref(b);
+            }
+            samples.push(us);
+        }
+        let s = compute_ci95(&samples);
+        r_p50.push(s.p50);
+        r_p95.push(s.p95);
+        r_p99.push(s.p99);
+        r_mean.push(s.mean);
+    }
+    print_row("radix_match_2k_64b", &r_p50, &r_p95, &r_p99, &r_mean);
+
+    // 2. full_sched_step_c{1,8,32,64,128,256}: (C-1) running decodes + 1 radix-matched waiting request + BlockPool + batch build
+    let shared_512: Vec<u32> = (10..522).collect();
+    let waiting_tokens: Vec<u32> = [shared_512.as_slice(), &(9000..9032u32).collect::<Vec<_>>()].concat();
+    let warm_prompt: Vec<u32> = [shared_512.as_slice(), &[999u32; 16]].concat();
+
+    for conc in [1usize, 8, 32, 64, 128, 256] {
+        let mut c_p50 = Vec::with_capacity(trials);
+        let mut c_p95 = Vec::with_capacity(trials);
+        let mut c_p99 = Vec::with_capacity(trials);
+        let mut c_mean = Vec::with_capacity(trials);
+        for _ in 0..trials {
+            let mut samples = Vec::with_capacity(200);
+            for _step in 0..200 {
+                let cfg = SchedulerConfig {
+                    block_size_tokens: block_size,
+                    max_batch_size: 512,
+                    max_prefill_tokens_per_step: 4096,
+                    ..Default::default()
+                };
+                let pool = BlockPool::new(ModelPreset::Qwen3_8B.block_config(16384, block_size), 0.95);
+                let metrics = Arc::new(MetricsRegistry::new(SloConfig::default()));
+                let mut sched = ContinuousBatchScheduler::new(cfg, pool, metrics, true);
+                let exec = SimulatedGpuExecutor::new(
+                    ModelPreset::Qwen3_8B,
+                    GpuProfile::H100_80GB,
+                    SimulationTimingMode::ZeroDelay,
+                    16384,
+                    block_size,
+                    true,
+                );
+
+                // Warm the 512-token prefix in RadixCache
+                let (tx0, _rx0) = mpsc::unbounded_channel::<TokenEvent>();
+                sched.admit(PendingSubmission {
+                    req: InferenceRequest {
+                        request_id: "warm-0".into(),
+                        prompt_tokens: warm_prompt.clone(),
+                        sampling: SamplingParams {
+                            max_tokens: 1,
+                            ..Default::default()
+                        },
+                        eos_token_id: 2,
+                        agent: AgentMetadata::default(),
+                    },
+                    tx: tx0,
+                    cancel_flag: Arc::new(AtomicBool::new(false)),
+                    submitted_at: Instant::now(),
+                });
+                while let Some(p) = sched.prepare_step() {
+                    let o = exec.execute_step(&p.batch).unwrap();
+                    let _ = sched.commit_step(&p, o);
+                }
+
+                // Admit C-1 independent running requests and advance them into decode phase
+                let mut rxs = Vec::with_capacity(conc.saturating_sub(1));
+                for j in 0..(conc - 1) {
+                    let (tx, rx) = mpsc::unbounded_channel();
+                    rxs.push(rx);
+                    let base = 10_000u32 + (j as u32) * 1024;
+                    sched.admit(PendingSubmission {
+                        req: InferenceRequest {
+                            request_id: format!("run-{j}"),
+                            prompt_tokens: (base..base + 512).collect(),
+                            sampling: SamplingParams {
+                                max_tokens: 128,
+                                ..Default::default()
+                            },
+                            eos_token_id: 2,
+                            agent: AgentMetadata::default(),
+                        },
+                        tx,
+                        cancel_flag: Arc::new(AtomicBool::new(false)),
+                        submitted_at: Instant::now(),
+                    });
+                }
+                let mut started = vec![false; conc.saturating_sub(1)];
+                while !started.iter().all(|&b| b) {
+                    let p = sched.prepare_step().unwrap();
+                    let o = exec.execute_step(&p.batch).unwrap();
+                    let _ = sched.commit_step(&p, o);
+                    for (j, rx) in rxs.iter_mut().enumerate() {
+                        while rx.try_recv().is_ok() {
+                            started[j] = true;
+                        }
+                    }
+                }
+
+                // Admit 1 waiting request with 512-token prefix match + 32 new tokens
+                let (txw, _rxw) = mpsc::unbounded_channel();
+                sched.admit(PendingSubmission {
+                    req: InferenceRequest {
+                        request_id: "wait-new".into(),
+                        prompt_tokens: waiting_tokens.clone(),
+                        sampling: SamplingParams {
+                            max_tokens: 16,
+                            ..Default::default()
+                        },
+                        eos_token_id: 2,
+                        agent: AgentMetadata::default(),
+                    },
+                    tx: txw,
+                    cancel_flag: Arc::new(AtomicBool::new(false)),
+                    submitted_at: Instant::now(),
+                });
+
+                let t0 = Instant::now();
+                let prep = std::hint::black_box(sched.prepare_step()).unwrap();
+                let us = t0.elapsed().as_secs_f64() * 1e6;
+                assert_eq!(prep.batch.sequences.len(), conc);
+                samples.push(us);
+            }
+            let s = compute_ci95(&samples);
+            c_p50.push(s.p50);
+            c_p95.push(s.p95);
+            c_p99.push(s.p99);
+            c_mean.push(s.mean);
+        }
+        print_row(
+            &format!("full_sched_step_c{conc}"),
+            &c_p50,
+            &c_p95,
+            &c_p99,
+            &c_mean,
+        );
+    }
+
+    // 3. sse_json_chunk: 2000 direct SSE chunk formats per trial
+    let mut s_p50 = Vec::with_capacity(trials);
+    let mut s_p95 = Vec::with_capacity(trials);
+    let mut s_p99 = Vec::with_capacity(trials);
+    let mut s_mean = Vec::with_capacity(trials);
+    for _ in 0..trials {
+        let mut samples = Vec::with_capacity(2000);
+        for i in 0..2000usize {
+            let delta = if i % 10 == 0 {
+                "line\n\"x\""
+            } else {
+                " token"
+            };
+            let t0 = Instant::now();
+            let out = std::hint::black_box(format_chat_sse_chunk(
+                "chatcmpl-12345",
+                "Qwen/Qwen3-8B",
+                delta,
+                None,
+            ));
+            let us = t0.elapsed().as_secs_f64() * 1e6;
+            std::hint::black_box(out);
+            samples.push(us);
+        }
+        let s = compute_ci95(&samples);
+        s_p50.push(s.p50);
+        s_p95.push(s.p95);
+        s_p99.push(s.p99);
+        s_mean.push(s.mean);
+    }
+    print_row("sse_json_chunk", &s_p50, &s_p95, &s_p99, &s_mean);
 }
