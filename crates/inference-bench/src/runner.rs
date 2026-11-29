@@ -17,6 +17,7 @@ use inference_scheduler::{
     InferenceRequest, SamplingParams, SchedulerConfig, TokenEvent,
 };
 use inference_server::sse::format_chat_sse_chunk;
+use inference_tokenizer::{HfTokenizer, Tokenizer};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
@@ -838,4 +839,262 @@ pub fn run_parity_bench(trials: usize) {
         s_mean.push(s.mean);
     }
     print_row("sse_json_chunk", &s_p50, &s_p95, &s_p99, &s_mean);
+}
+
+#[inline]
+fn argmax_f32(logits: &[f32]) -> u32 {
+    logits
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(i, _)| i as u32)
+        .unwrap_or(0)
+}
+
+/// Validates real pretrained `Qwen/Qwen3-0.6B` weights (safetensors + `tokenizer.json`) on CPU
+/// and/or Apple Metal: incremental KV vs full-prefill numerical equivalence, CPU vs Metal token
+/// agreement, verbatim greedy transcripts, and repeated-trial throughput/latency measurements.
+pub fn run_pretrained_qwen3_validation(
+    weights_dir: &str,
+    use_metal: bool,
+    compare_cpu_metal: bool,
+    trials: usize,
+    max_tokens: usize,
+    dtype_override: Option<&str>,
+) -> anyhow::Result<()> {
+    let trials = trials.max(2);
+    let max_tokens = max_tokens.max(1);
+    let dir = std::path::Path::new(weights_dir);
+    let tok_path = dir.join("tokenizer.json");
+    let tokenizer = HfTokenizer::from_file(&tok_path, Some(151_645))
+        .map_err(|e| anyhow::anyhow!("tokenizer load error ({}): {e}", tok_path.display()))?;
+
+    let target_kind = if use_metal {
+        CandleDeviceKind::Metal
+    } else {
+        CandleDeviceKind::Cpu
+    };
+    let load_t0 = Instant::now();
+    let exec = CandleExecutor::from_safetensors_dir_with_dtype(
+        target_kind,
+        dir,
+        ModelPreset::Qwen3_0_6B,
+        2048,
+        dtype_override,
+    )?;
+    let load_ms = load_t0.elapsed().as_secs_f64() * 1e3;
+    println!(
+        "=== Pretrained Qwen/Qwen3-0.6B Validation (device={}, dtype={:?}, load_ms={:.1}) ===",
+        target_kind.as_device_kind(),
+        exec.dtype(),
+        load_ms
+    );
+
+    let prompts = [
+        (
+            "factual_qa",
+            "What is the capital of France? Answer in one short sentence.",
+        ),
+        (
+            "arithmetic",
+            "Compute 17 * 23 step by step and give the final integer.",
+        ),
+        (
+            "rust_code",
+            "Write a concise Rust function `fn add(a: i32, b: i32) -> i32`.",
+        ),
+    ];
+
+    let format_prompt = |user_text: &str| -> String {
+        format!(
+            "<|im_start|>user\n{user_text}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        )
+    };
+
+    let run_greedy_once = |runner: &CandleExecutor, seq_id: u64, prompt_ids: &[u32]| -> anyhow::Result<(Vec<u32>, f64, f64)> {
+        let t_prefill = Instant::now();
+        let first_logits = runner.forward_logits(seq_id, prompt_ids, 0)?;
+        let prefill_s = t_prefill.elapsed().as_secs_f64();
+        anyhow::ensure!(
+            first_logits.iter().all(|v| v.is_finite()),
+            "non-finite prefill logits detected on {:?}",
+            runner.dtype()
+        );
+        let mut generated = Vec::with_capacity(max_tokens);
+        let mut next_tok = argmax_f32(&first_logits);
+        generated.push(next_tok);
+
+        let t_decode = Instant::now();
+        let mut pos = prompt_ids.len();
+        while generated.len() < max_tokens && next_tok != 151_645 && next_tok != 151_643 {
+            let logits = runner.forward_logits(seq_id, &[next_tok], pos)?;
+            anyhow::ensure!(
+                logits.iter().all(|v| v.is_finite()),
+                "non-finite decode logits detected at step {}",
+                generated.len()
+            );
+            next_tok = argmax_f32(&logits);
+            generated.push(next_tok);
+            pos += 1;
+        }
+        let decode_s = t_decode.elapsed().as_secs_f64();
+        runner.release_seq(seq_id);
+        Ok((generated, prefill_s, decode_s))
+    };
+
+    // 1. Incremental KV-cache vs full-prefill numerical equivalence on Prompt 1
+    let p0_formatted = format_prompt(prompts[0].1);
+    let p0_ids = tokenizer
+        .encode(&p0_formatted, false)
+        .map_err(|e| anyhow::anyhow!("encode error: {e}"))?;
+    let split = p0_ids.len().saturating_sub(1);
+    let logits_full = exec.forward_logits(900_001, &p0_ids, 0)?;
+    exec.release_seq(900_001);
+    let _ = exec.forward_logits(900_002, &p0_ids[..split], 0)?;
+    let logits_inc = exec.forward_logits(900_002, &p0_ids[split..], split)?;
+    exec.release_seq(900_002);
+    let kv_max_diff = logits_full
+        .iter()
+        .zip(logits_inc.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    let kv_argmax_match = argmax_f32(&logits_full) == argmax_f32(&logits_inc);
+    println!(
+        "Incremental KV vs Full Prefill (Prompt 1, {} toks): max_abs_diff={:.6}, argmax_match={}",
+        p0_ids.len(),
+        kv_max_diff,
+        kv_argmax_match
+    );
+
+    // 2. Verbatim transcripts + warmup + multi-trial timing
+    let mut seq_counter = 1000u64;
+    let mut transcripts: Vec<(String, Vec<u32>, Vec<u32>, String)> = Vec::new();
+    let mut prefill_tps_samples = Vec::new();
+    let mut decode_tps_samples = Vec::new();
+    let mut ttft_ms_samples = Vec::new();
+    let mut tpot_ms_samples = Vec::new();
+
+    for (p_idx, (label, user_prompt)) in prompts.iter().enumerate() {
+        let formatted = format_prompt(user_prompt);
+        let prompt_ids = tokenizer
+            .encode(&formatted, false)
+            .map_err(|e| anyhow::anyhow!("encode error: {e}"))?;
+        // Warmup run (records verbatim transcript)
+        seq_counter += 1;
+        let (gen_ids, _, _) = run_greedy_once(&exec, seq_counter, &prompt_ids)?;
+        let decoded = tokenizer
+            .decode(&gen_ids, true)
+            .map_err(|e| anyhow::anyhow!("decode error: {e}"))?;
+        println!("\n--- Prompt {}: {} ({} input toks, {} output toks) ---", p_idx + 1, label, prompt_ids.len(), gen_ids.len());
+        println!("USER: {}", user_prompt);
+        println!("OUTPUT: {}", decoded.replace('\n', "\\n"));
+        println!("OUTPUT_IDS: {:?}", gen_ids);
+        transcripts.push(((*label).to_string(), prompt_ids.clone(), gen_ids, decoded));
+    }
+
+    for t in 0..trials {
+        let mut trial_prefill_toks = 0usize;
+        let mut trial_prefill_s = 0.0f64;
+        let mut trial_decode_toks = 0usize;
+        let mut trial_decode_s = 0.0f64;
+        let mut prompt_ttfts = Vec::new();
+        let mut prompt_tpots = Vec::new();
+        for (_label, prompt_ids, _ref_gen, _ref_dec) in &transcripts {
+            seq_counter += 1;
+            let (gen_ids, ps, ds) = run_greedy_once(&exec, seq_counter, prompt_ids)?;
+            trial_prefill_toks += prompt_ids.len();
+            trial_prefill_s += ps;
+            let dec_steps = gen_ids.len().saturating_sub(1);
+            trial_decode_toks += dec_steps;
+            trial_decode_s += ds;
+            prompt_ttfts.push(ps * 1e3);
+            if dec_steps > 0 {
+                prompt_tpots.push((ds * 1e3) / dec_steps as f64);
+            }
+        }
+        let ptps = (trial_prefill_toks as f64) / trial_prefill_s.max(1e-9);
+        let dtps = (trial_decode_toks as f64) / trial_decode_s.max(1e-9);
+        let avg_ttft = prompt_ttfts.iter().sum::<f64>() / prompt_ttfts.len() as f64;
+        let avg_tpot = prompt_tpots.iter().sum::<f64>() / prompt_tpots.len().max(1) as f64;
+        println!(
+            "Trial {}: prefill={:.2} tok/s, decode={:.2} tok/s, mean_ttft={:.2} ms, mean_tpot={:.2} ms",
+            t + 1,
+            ptps,
+            dtps,
+            avg_ttft,
+            avg_tpot
+        );
+        prefill_tps_samples.push(ptps);
+        decode_tps_samples.push(dtps);
+        ttft_ms_samples.push(avg_ttft);
+        tpot_ms_samples.push(avg_tpot);
+    }
+
+    let c_ptps = compute_ci95(&prefill_tps_samples);
+    let c_dtps = compute_ci95(&decode_tps_samples);
+    let c_ttft = compute_ci95(&ttft_ms_samples);
+    let c_tpot = compute_ci95(&tpot_ms_samples);
+    println!(
+        "\nSUMMARY ({} | {:?} | {} trials): Prefill={:.2} ± {:.2} tok/s | Decode={:.2} ± {:.2} tok/s | TTFT={:.2} ± {:.2} ms | TPOT={:.2} ± {:.2} ms",
+        target_kind.as_device_kind(),
+        exec.dtype(),
+        trials,
+        c_ptps.mean,
+        c_ptps.ci95_half,
+        c_dtps.mean,
+        c_dtps.ci95_half,
+        c_ttft.mean,
+        c_ttft.ci95_half,
+        c_tpot.mean,
+        c_tpot.ci95_half,
+    );
+
+    if compare_cpu_metal {
+        let cpu_exec = CandleExecutor::from_safetensors_dir_with_dtype(
+            CandleDeviceKind::Cpu,
+            dir,
+            ModelPreset::Qwen3_0_6B,
+            2048,
+            Some("f32"),
+        )?;
+        let mut total_toks = 0usize;
+        let mut exact_tok_matches = 0usize;
+        let cpu_logits0 = cpu_exec.forward_logits(800_001, &p0_ids, 0)?;
+        cpu_exec.release_seq(800_001);
+        let max_cpu_metal_diff = cpu_logits0
+            .iter()
+            .zip(logits_full.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max);
+
+        println!("\n=== CPU (F32) vs Metal ({:?}) Cross-Device Equivalence ===", exec.dtype());
+        println!("Prompt 1 Prefill Logit max_abs_diff = {:.5}", max_cpu_metal_diff);
+        for (idx, (label, prompt_ids, metal_gen, metal_text)) in transcripts.iter().enumerate() {
+            let (cpu_gen, _, _) = run_greedy_once(&cpu_exec, 800_100 + idx as u64, prompt_ids)?;
+            let cpu_text = tokenizer
+                .decode(&cpu_gen, true)
+                .map_err(|e| anyhow::anyhow!("decode error: {e}"))?;
+            let pairs = cpu_gen.iter().zip(metal_gen.iter()).filter(|(a, b)| a == b).count();
+            let cmp_len = cpu_gen.len().max(metal_gen.len());
+            total_toks += cmp_len;
+            exact_tok_matches += pairs;
+            println!(
+                "Prompt {} ({}): token_match={}/{} | CPU=\"{}\" | TARGET=\"{}\"",
+                idx + 1,
+                label,
+                pairs,
+                cmp_len,
+                cpu_text.replace('\n', "\\n"),
+                metal_text.replace('\n', "\\n"),
+            );
+        }
+        println!(
+            "OVERALL GREEDY TOKEN AGREEMENT: {}/{} ({:.1}%)",
+            exact_tok_matches,
+            total_toks,
+            (exact_tok_matches as f64 / total_toks.max(1) as f64) * 100.0
+        );
+    }
+
+    Ok(())
 }

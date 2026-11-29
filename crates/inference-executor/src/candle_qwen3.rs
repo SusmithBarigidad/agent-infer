@@ -121,13 +121,23 @@ impl CandleExecutor {
         preset: ModelPreset,
         kv_blocks: usize,
     ) -> Result<Self, ExecutorError> {
+        Self::from_safetensors_dir_with_dtype(device_kind, weights_dir, preset, kv_blocks, None)
+    }
+
+    /// Loads real Qwen3 weights with an optional explicit `DType` override (e.g. `"f16"`, `"bf16"`, `"f32"`).
+    pub fn from_safetensors_dir_with_dtype(
+        device_kind: CandleDeviceKind,
+        weights_dir: impl AsRef<Path>,
+        preset: ModelPreset,
+        kv_blocks: usize,
+        dtype_str: Option<&str>,
+    ) -> Result<Self, ExecutorError> {
         let dir = weights_dir.as_ref();
         let config_path = dir.join("config.json");
         let cfg_bytes = std::fs::read(&config_path).map_err(|e| {
             ExecutorError::ModelLoad(format!("failed to read {}: {e}", config_path.display()))
         })?;
-        let cfg: Qwen3Config = serde_json::from_slice(&cfg_bytes)
-            .map_err(|e| ExecutorError::ModelLoad(format!("invalid Qwen3 config.json: {e}")))?;
+        let cfg = parse_qwen3_config(&cfg_bytes)?;
 
         let mut safetensor_files = Vec::new();
         let single = dir.join("model.safetensors");
@@ -153,9 +163,19 @@ impl CandleExecutor {
         }
 
         let device = device_kind.into_device()?;
-        let dtype = match device_kind {
-            CandleDeviceKind::Cpu => DType::F32,
-            CandleDeviceKind::Metal | CandleDeviceKind::Cuda => DType::F16,
+        let dtype = match dtype_str {
+            Some("f32") => DType::F32,
+            Some("f16") => DType::F16,
+            Some("bf16") => DType::BF16,
+            Some(other) => {
+                return Err(ExecutorError::ModelLoad(format!(
+                    "unsupported dtype override '{other}' (expected f32, f16, or bf16)"
+                )))
+            }
+            None => match device_kind {
+                CandleDeviceKind::Cpu => DType::F32,
+                CandleDeviceKind::Metal | CandleDeviceKind::Cuda => DType::F16,
+            },
         };
         // SAFETY: Weight files are immutable read-only safetensors shards on disk.
         let vb = unsafe {
@@ -215,6 +235,70 @@ impl CandleExecutor {
     pub fn dtype(&self) -> DType {
         self.dtype
     }
+
+    pub fn release_seq(&self, seq_id: u64) {
+        self.sequences.lock().remove(&seq_id);
+    }
+}
+
+#[derive(Deserialize)]
+struct HfQwen3Config {
+    vocab_size: usize,
+    hidden_size: usize,
+    intermediate_size: usize,
+    num_hidden_layers: usize,
+    num_attention_heads: usize,
+    head_dim: usize,
+    #[serde(default)]
+    attention_bias: bool,
+    num_key_value_heads: usize,
+    max_position_embeddings: usize,
+    #[serde(default)]
+    sliding_window: Option<usize>,
+    #[serde(default)]
+    max_window_layers: Option<usize>,
+    #[serde(default = "default_true")]
+    tie_word_embeddings: bool,
+    rope_theta: f64,
+    rms_norm_eps: f64,
+    #[serde(default)]
+    use_sliding_window: bool,
+    #[serde(default = "default_silu")]
+    hidden_act: candle_nn::Activation,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_silu() -> candle_nn::Activation {
+    candle_nn::Activation::Silu
+}
+
+fn parse_qwen3_config(bytes: &[u8]) -> Result<Qwen3Config, ExecutorError> {
+    if let Ok(cfg) = serde_json::from_slice::<Qwen3Config>(bytes) {
+        return Ok(cfg);
+    }
+    let hf: HfQwen3Config = serde_json::from_slice(bytes)
+        .map_err(|e| ExecutorError::ModelLoad(format!("invalid Qwen3 config.json: {e}")))?;
+    Ok(Qwen3Config {
+        vocab_size: hf.vocab_size,
+        hidden_size: hf.hidden_size,
+        intermediate_size: hf.intermediate_size,
+        num_hidden_layers: hf.num_hidden_layers,
+        num_attention_heads: hf.num_attention_heads,
+        head_dim: hf.head_dim,
+        attention_bias: hf.attention_bias,
+        num_key_value_heads: hf.num_key_value_heads,
+        max_position_embeddings: hf.max_position_embeddings,
+        sliding_window: hf.sliding_window,
+        max_window_layers: hf.max_window_layers.unwrap_or(hf.num_hidden_layers),
+        tie_word_embeddings: hf.tie_word_embeddings,
+        rope_theta: hf.rope_theta,
+        rms_norm_eps: hf.rms_norm_eps,
+        use_sliding_window: hf.use_sliding_window,
+        hidden_act: hf.hidden_act,
+    })
 }
 
 impl ModelExecutor for CandleExecutor {

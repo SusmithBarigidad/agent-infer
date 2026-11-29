@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use inference_bench::ablation::run_ablation_suite;
 use inference_bench::runner::{
     run_candle_validation, run_chunked_prefill_study, run_http_benchmark, run_in_process_workload,
-    run_parity_bench, run_strategy_comparison,
+    run_parity_bench, run_pretrained_qwen3_validation, run_strategy_comparison,
 };
 use inference_bench::workload::WorkloadKind;
 use inference_executor::SimulationTimingMode;
@@ -60,6 +60,21 @@ enum Command {
     ParityBench {
         #[arg(long, default_value_t = 10)]
         trials: usize,
+    },
+    /// Run EXP-09 real pretrained Qwen/Qwen3-0.6B validation on CPU and/or Apple Metal
+    ValidateQwen3 {
+        #[arg(long, default_value = "research/models/qwen3-0.6b")]
+        weights_dir: String,
+        #[arg(long, default_value_t = false)]
+        metal: bool,
+        #[arg(long, default_value_t = false)]
+        compare_cpu_metal: bool,
+        #[arg(long, default_value_t = 3)]
+        trials: usize,
+        #[arg(long, default_value_t = 32)]
+        max_tokens: usize,
+        #[arg(long)]
+        dtype: Option<String>,
     },
 }
 
@@ -164,6 +179,23 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::ParityBench { trials } => {
             run_parity_bench(trials);
+        }
+        Command::ValidateQwen3 {
+            weights_dir,
+            metal,
+            compare_cpu_metal,
+            trials,
+            max_tokens,
+            dtype,
+        } => {
+            run_pretrained_qwen3_validation(
+                &weights_dir,
+                metal,
+                compare_cpu_metal,
+                trials,
+                max_tokens,
+                dtype.as_deref(),
+            )?;
         }
     }
     Ok(())
