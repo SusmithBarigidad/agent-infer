@@ -12,7 +12,7 @@ pub enum SubmissionQueue<T> {
         len: AtomicUsize,
     },
     LockFree {
-        inner: SegQueue<T>,
+        inner: Box<SegQueue<T>>,
         len: AtomicUsize,
     },
 }
@@ -21,7 +21,7 @@ impl<T> SubmissionQueue<T> {
     pub fn new(use_lockfree: bool) -> Self {
         if use_lockfree {
             Self::LockFree {
-                inner: SegQueue::new(),
+                inner: Box::new(SegQueue::new()),
                 len: AtomicUsize::new(0),
             }
         } else {

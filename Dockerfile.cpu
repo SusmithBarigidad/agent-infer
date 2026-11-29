@@ -1,0 +1,18 @@
+# Portable CPU multi-stage Dockerfile for CI, scheduler testing, and simulated GPU benchmarks
+FROM rust:1.85-bookworm AS builder
+
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+
+RUN cargo build --release -p inference-server -p inference-bench
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/inference-server /usr/local/bin/inference-server
+COPY --from=builder /app/target/release/inference-bench /usr/local/bin/inference-bench
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/inference-server"]
+CMD ["--host", "0.0.0.0", "--port", "8080", "--backend", "simulated", "--sim-mode", "calibrated"]

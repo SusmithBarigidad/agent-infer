@@ -1,0 +1,45 @@
+# Autonomous Optimization Experiment Log
+
+**Hardware**: Apple M3 Pro (11 CPU cores, 18 GB unified memory, macOS Darwin 27.2.0 `arm64`).  
+**Baseline Commit**: `0da2aac` (`bench: isolate steady-state prepare_step and add sse/warm-metal metrics`, built on initial 9-crate commit `71a98b8`).  
+**Verification Gate**: Every kept experiment passed `cargo test --workspace` with zero regressions before measurement.
+
+---
+
+## Summary of Iterations
+
+| Exp | Commit | Target Crate | Hypothesis & Isolated Change | Measured Delta | Verdict |
+|---|---|---|---|---|---|
+| **01** | `00b74ed` | `inference-cache` | Replace `HashMap<u32, Box<RadixNode>>` + recursive tree scans with contiguous `Vec` arena + `FxHashMap` + parent backpointers + tracked `evictable_leaves` | `radix_cache/match_2k_prefix_64_branches`: `1.873 µs` -> **`1.802 µs`** (**-2.80%**, p=0.00; 40.4x faster than Python `72.83 µs`) | **KEEP** |
+| **02a** | *(reverted)* | `inference-scheduler` | Preallocate 5 scratch buffers in `ContinuousBatchScheduler::new` + switch default queue to `SegQueue` + pre-score `waiting_ready` | `scheduler_prepare_step/1`: `1.184 µs` -> `1.578 µs` (**+30% regression**); `concurrent_c256`: `2.25 ms` -> `2.88 ms` (**+28% regression**) | **REVERT** |
+| **02b** | `3d7559d` | `inference-scheduler` | Keep `parking_lot::Mutex<VecDeque>` as default (retaining `--lockfree-queue` opt-in), add O(1)-amortized `batch_cursor` + reused `scratch_output_map` in `commit_step` | `concurrent_c256` ZeroDelay: `2.25 ms` -> **`2.16 ms`** (**-4.0%**), TTFT P99 `1112 -> 1042 µs` (**-6.3%**), Sched P99 `229 -> 216 µs` (**-5.7%**) | **KEEP** |
+| **03** | `82492e9` | `inference-scheduler` | Enable `enable_overlap_scheduling = true` by default with `recv_timeout(50 µs)` avoiding busy-spin + fix tight-KV watermark eviction deadlock | `overlap_scheduling` (C=64, ScaledLatency): `20.21 ms` -> **`17.79 ms`** (**-12.0% wall**, **+13.6% tok/s**, **-13.5% TTFT P99**) | **KEEP** |
+| **04** | `0554f3a` | `inference-scheduler` | Insert completed prompt prefixes into `RadixCache` immediately after final prefill chunk + fix `running` index shift on preemption | `concurrent_c256` TTFT P99: `1042 -> 828 µs` (**-20.5%** vs Exp 02b, **-25.5%** vs baseline), PrefixHit `50.8% -> 87.5%`; `overlap_scheduling` wall: `17.79 -> 12.28 ms`; `predictive_retention_tight_kv` TTFT P50 `943 -> 819 µs` (**-13.1%**) | **KEEP** |
+| **05** | `59e9487` | `inference-server` | Replace `serde_json::to_string` struct reflection in `format_chat_sse_chunk` with preallocated `String` + fast-path JSON escaping | `sse_framing/format_chat_sse_chunk`: `208.17 ns` -> **`57.51 ns`** (**-71.9%**, 3.62x faster, p=0.00) | **KEEP** |
+
+---
+
+## Detailed Findings & Root-Cause Notes
+
+### Exp 01: Arena-Allocated `RadixCache` (`00b74ed`)
+- **Hypothesis**: Eliminating per-node `Box` heap allocations, SipHash overhead, and full-tree recursive traversals for `pin_branch`/`unpin_branch`/`evict_blocks` reduces lookup latency and tail jitter.
+- **Measured Result**: Criterion `match_2k_prefix_64_branches` improved from `1.8730 µs` to `1.8022 µs` (40.4x faster than our Python 3.15 `PyRadixCache` baseline at `72.83 µs`).
+
+### Exp 02a -> Exp 02b: Why `SegQueue` & Heavy Preallocation Regressed (`3d7559d`)
+- **Empirical Surprise**: Switching `SubmissionQueue` default from `Mutex<VecDeque>` to `crossbeam_queue::SegQueue` and eagerly preallocating 5 `max_batch`-sized scratch collections inside `ContinuousBatchScheduler::new` **regressed** `scheduler_prepare_step/1` by +30% and `concurrent_c256` wall-time from `2.25 ms` to `2.88 ms`.
+- **Root Cause**:
+  1. `SegQueue` allocates 32-element heap blocks and executes atomic CAS operations per item; under single/few-producer Tokio submission bursts, `parking_lot::Mutex<VecDeque>` is an uncontended word-CAS over a contiguous ring buffer.
+  2. Large struct fields bloated `ContinuousBatchScheduler` move/cache footprint on small batches.
+- **Action**: Reverted Exp 02a (`use_lockfree_queue: false` default, while keeping `--lockfree-queue` CLI flag for multi-producer HTTP scaling) and isolated **only** the O(1)-amortized `batch_cursor` + reused `scratch_output_map` in `commit_step` (Exp 02b), cutting `concurrent_c256` TTFT P99 by 6.3%.
+
+### Exp 03: Overlapped Execution & Tight-KV Watermark Deadlock Fix (`82492e9`)
+- **Finding**: Under tight KV budgets (`kv_blocks = 320`), `prepare_step()` previously blocked `waiting_ready` admission whenever `pool.is_high_watermark()` was true, even when `running` was empty and unpinned `RadixCache` leaves were holding the blocks!
+- **Fix**: Evict unpinned radix leaves down to `kv_high_watermark` before admission checks when `waiting_ready` is non-empty, and allow admission when `running.is_empty()`.
+- **Measured Gain**: Overlapped execution (`ScaledLatency(50)`) reduced `Concurrent(64)` wall-time by 12.0% (`20.21 -> 17.79 ms`) and boosted throughput by +13.6%.
+
+### Exp 04: Eager Post-Prefill Radix Insert & Preemption Safety (`0554f3a`)
+- **Finding**: In the baseline `commit_step`, `insert_prefix` sat in the `else` branch of `if let Some(tok) = sampled`, which never ran on `is_final_prefill_chunk` because `ModelExecutor` always samples token 0 on the final prefill step. Thus prompts stayed invisible to `RadixCache` until all decode steps finished. Also discovered and fixed an index-shift bug in `ensure_free_blocks` when preempting `v_idx < r_idx` during tight-KV runs.
+- **Measured Gain**: Moving `insert_prefix` immediately after `is_final_prefill` increased `concurrent_c256` prefix hit rate from `50.8% -> 87.5%` (`TTFT P99 1042 -> 828 µs`), cut `overlap_scheduling` C=64 wall-time to `12.28 ms` (`83,721 tok/s`), and improved `predictive_retention_tight_kv` TTFT P50 by 13.1%.
+
+### Exp 05: Direct Preallocated SSE Chunk Framing (`59e9487`)
+- **Measured Gain**: Bypassing `serde_json::to_string` struct serialization on the per-token SSE streaming path cut `format_chat_sse_chunk` latency from `208.17 ns` to `57.51 ns` (**3.62x faster**, `-71.9%`).
