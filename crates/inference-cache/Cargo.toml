@@ -1,0 +1,11 @@
+[package]
+name = "inference-cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Namespace-isolated RadixAttention prefix tree, paged KV block tables, and predictive cache retention"
+
+[dependencies]
+inference-memory = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

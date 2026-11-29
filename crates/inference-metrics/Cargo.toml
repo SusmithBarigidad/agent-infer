@@ -1,0 +1,13 @@
+[package]
+name = "inference-metrics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Low-overhead latency histograms, atomic inference telemetry, SLO goodput, and Prometheus export"
+
+[dependencies]
+hdrhistogram = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

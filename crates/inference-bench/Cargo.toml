@@ -1,0 +1,36 @@
+[package]
+name = "inference-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reproducible agentic workload generator, in-process & HTTP benchmark runners, ablations, and Criterion microbenchmarks"
+
+[features]
+default = ["cpu"]
+cpu = ["inference-executor/cpu"]
+metal = ["inference-executor/metal"]
+cuda = ["inference-executor/cuda"]
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+futures = { workspace = true }
+inference-agent = { workspace = true }
+inference-cache = { workspace = true }
+inference-executor = { workspace = true }
+inference-memory = { workspace = true }
+inference-metrics = { workspace = true }
+inference-scheduler = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+inference-tokenizer = { workspace = true }
+
+[[bench]]
+name = "core_benchmarks"
+harness = false

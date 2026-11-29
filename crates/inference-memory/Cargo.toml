@@ -1,0 +1,17 @@
+[package]
+name = "inference-memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hardware-agnostic paged KV-cache block pool, host/device memory ownership, and staging buffers"
+
+[features]
+default = ["cpu"]
+cpu = []
+metal = []
+cuda = []
+
+[dependencies]
+parking_lot = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,6 @@
+/target
+/research/repos
+**/*.rs.bk
+.DS_Store
+*.profraw
+flamegraph.svg

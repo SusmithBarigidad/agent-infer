@@ -1,0 +1,75 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/inference-memory",
+    "crates/inference-metrics",
+    "crates/inference-tokenizer",
+    "crates/inference-cache",
+    "crates/inference-agent",
+    "crates/inference-executor",
+    "crates/inference-scheduler",
+    "crates/inference-server",
+    "crates/inference-bench",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# Internal crates
+inference-memory = { path = "crates/inference-memory" }
+inference-metrics = { path = "crates/inference-metrics" }
+inference-tokenizer = { path = "crates/inference-tokenizer" }
+inference-cache = { path = "crates/inference-cache" }
+inference-agent = { path = "crates/inference-agent" }
+inference-executor = { path = "crates/inference-executor" }
+inference-scheduler = { path = "crates/inference-scheduler" }
+
+# Async & HTTP
+tokio = { version = "1.43", features = ["full"] }
+tokio-stream = "0.1"
+axum = { version = "0.8", features = ["macros"] }
+tower-http = { version = "0.6", features = ["trace", "cors"] }
+futures = "0.3"
+bytes = "1.9"
+
+# Serialization & CLI
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+uuid = { version = "1.11", features = ["v4"] }
+
+# Performance & Concurrency
+crossbeam-queue = "0.3"
+parking_lot = "0.12"
+rustc-hash = "2.1"
+itoa = "1.0"
+
+# Telemetry & Errors
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
+hdrhistogram = "7.5"
+thiserror = "2.0"
+anyhow = "1.0"
+
+# Tensor / Tokenizer (Pure Rust default; optional Metal / CUDA)
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+tokenizers = { version = "0.23.1", default-features = false, features = ["fancy-regex"] }
+
+# Benchmarking & Testing
+criterion = { version = "0.8", features = ["html_reports"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+rand = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+opt-level = 3
+lto = "thin"

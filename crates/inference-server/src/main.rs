@@ -1,0 +1,120 @@
+use std::path::PathBuf;
+
+use clap::{Parser, ValueEnum};
+use inference_executor::{CandleDeviceKind, ModelPreset, SimulationTimingMode};
+use inference_metrics::init_tracing;
+use inference_scheduler::SchedulerConfig;
+use inference_server::{build_app_state, build_router, BackendChoice, ServerConfig};
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliBackend {
+    Simulated,
+    Candle,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliDevice {
+    Cpu,
+    Metal,
+    Cuda,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliModel {
+    TinyTest,
+    Qwen3_0_6b,
+    Qwen3_4b,
+    Qwen3_8b,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliSimMode {
+    Zero,
+    Calibrated,
+}
+
+#[derive(Parser, Debug)]
+#[command(name = "inference-server", about = "Rust-native agent-aware LLM inference server")]
+struct Args {
+    #[arg(long, default_value = "127.0.0.1")]
+    host: String,
+    #[arg(long, default_value_t = 8080)]
+    port: u16,
+    #[arg(long, value_enum, default_value_t = CliBackend::Simulated)]
+    backend: CliBackend,
+    #[arg(long, value_enum, default_value_t = CliDevice::Cpu)]
+    device: CliDevice,
+    #[arg(long, value_enum, default_value_t = CliModel::Qwen3_0_6b)]
+    model_preset: CliModel,
+    #[arg(long)]
+    weights_dir: Option<PathBuf>,
+    #[arg(long)]
+    tokenizer: Option<PathBuf>,
+    #[arg(long, value_enum, default_value_t = CliSimMode::Zero)]
+    sim_mode: CliSimMode,
+    #[arg(long, default_value_t = 4096)]
+    kv_blocks: usize,
+    #[arg(long, default_value_t = false)]
+    overlap: bool,
+    #[arg(long, default_value_t = false)]
+    lockfree_queue: bool,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    init_tracing("info");
+    let args = Args::parse();
+
+    let cfg = ServerConfig {
+        host: args.host.clone(),
+        port: args.port,
+        backend: match args.backend {
+            CliBackend::Simulated => BackendChoice::Simulated,
+            CliBackend::Candle => BackendChoice::Candle,
+        },
+        device: match args.device {
+            CliDevice::Cpu => CandleDeviceKind::Cpu,
+            CliDevice::Metal => CandleDeviceKind::Metal,
+            CliDevice::Cuda => CandleDeviceKind::Cuda,
+        },
+        model_preset: match args.model_preset {
+            CliModel::TinyTest => ModelPreset::TinyTest,
+            CliModel::Qwen3_0_6b => ModelPreset::Qwen3_0_6B,
+            CliModel::Qwen3_4b => ModelPreset::Qwen3_4B,
+            CliModel::Qwen3_8b => ModelPreset::Qwen3_8B,
+        },
+        weights_dir: args.weights_dir,
+        tokenizer_path: args.tokenizer,
+        timing_mode: match args.sim_mode {
+            CliSimMode::Zero => SimulationTimingMode::ZeroDelay,
+            CliSimMode::Calibrated => SimulationTimingMode::CalibratedLatency,
+        },
+        kv_blocks: args.kv_blocks,
+        scheduler: SchedulerConfig {
+            enable_overlap_scheduling: args.overlap,
+            use_lockfree_queue: args.lockfree_queue,
+            ..Default::default()
+        },
+    };
+
+    let state = build_app_state(&cfg)?;
+    let info = state.engine.backend_info();
+    let app = build_router(state);
+    let addr = format!("{}:{}", cfg.host, cfg.port);
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!(
+        "agent-infer server listening on http://{} (backend={}, device={}, model={})",
+        addr,
+        info.name,
+        info.device,
+        info.model_name
+    );
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("shutdown signal received");
+        })
+        .await?;
+    Ok(())
+}

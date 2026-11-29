@@ -1,0 +1,715 @@
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
+
+use inference_agent::AgentDagManager;
+use inference_cache::{CacheNamespaceKey, PagedBlockTable, RadixCache, RadixNodeHandle};
+use inference_executor::{ExecutionBatch, ScheduledSeqInput, StepOutput};
+use inference_memory::{BlockPool, PoolStats};
+use rustc_hash::FxHashMap;
+use thiserror::Error;
+use tokio::sync::mpsc;
+
+use crate::config::SchedulerConfig;
+use crate::request::{InferenceRequest, RequestCompletionStats, RequestError, TokenEvent};
+
+#[derive(Debug, Error)]
+pub enum SchedulerError {
+    #[error("engine overloaded: {0}")]
+    Overloaded(String),
+    #[error("invalid agent DAG: {0}")]
+    InvalidDag(String),
+}
+
+pub struct PendingSubmission {
+    pub req: InferenceRequest,
+    pub tx: mpsc::UnboundedSender<TokenEvent>,
+    pub cancel_flag: Arc<AtomicBool>,
+    pub submitted_at: Instant,
+}
+
+struct SequenceState {
+    seq_id: u64,
+    req: InferenceRequest,
+    namespace: CacheNamespaceKey,
+    tx: mpsc::UnboundedSender<TokenEvent>,
+    cancel_flag: Arc<AtomicBool>,
+    submitted_at: Instant,
+    submitted_at_ms: u64,
+    computed_tokens: usize,
+    prefix_hit_tokens: usize,
+    generated_tokens: usize,
+    first_token_at: Option<Instant>,
+    last_token_at: Option<Instant>,
+    scheduler_overhead_us: u64,
+    block_table: PagedBlockTable,
+    radix_handle: Option<RadixNodeHandle>,
+    needs_radix_insert: bool,
+    all_tokens: Vec<u32>,
+}
+
+/// Output of `ContinuousBatchScheduler::prepare_step`, ready to execute on any `ModelExecutor`.
+pub struct PreparedStep {
+    pub batch: ExecutionBatch,
+    pub scheduled_seq_ids: Vec<u64>,
+    pub prepare_us: u64,
+    /// When `ModelExecutor::supports_external_paged_kv()` is true, prefill skips cached prefix tokens.
+    pub supports_external_paged_kv: bool,
+}
+
+/// Continuous batching scheduler unifying RadixCache, PagedBlockTable, and AgentDagManager.
+pub struct ContinuousBatchScheduler {
+    cfg: SchedulerConfig,
+    pool: BlockPool,
+    radix: RadixCache,
+    dag: AgentDagManager,
+    metrics: Arc<inference_metrics::MetricsRegistry>,
+    start_epoch: Instant,
+    next_seq_id: u64,
+    step_counter: u64,
+    waiting_deps: FxHashMap<String, SequenceState>,
+    waiting_ready: VecDeque<SequenceState>,
+    running: Vec<SequenceState>,
+    id_to_seq_id: FxHashMap<String, u64>,
+    supports_external_paged_kv: bool,
+}
+
+impl ContinuousBatchScheduler {
+    pub fn new(
+        cfg: SchedulerConfig,
+        pool: BlockPool,
+        metrics: Arc<inference_metrics::MetricsRegistry>,
+        supports_external_paged_kv: bool,
+    ) -> Self {
+        let block_size = cfg.block_size_tokens;
+        Self {
+            cfg,
+            pool,
+            radix: RadixCache::new(block_size),
+            dag: AgentDagManager::new(),
+            metrics,
+            start_epoch: Instant::now(),
+            next_seq_id: 1,
+            step_counter: 0,
+            waiting_deps: FxHashMap::default(),
+            waiting_ready: VecDeque::new(),
+            running: Vec::new(),
+            id_to_seq_id: FxHashMap::default(),
+            supports_external_paged_kv,
+        }
+    }
+
+    #[inline]
+    fn now_ms(&self) -> u64 {
+        self.start_epoch.elapsed().as_millis() as u64
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        !self.running.is_empty() || !self.waiting_ready.is_empty() || !self.waiting_deps.is_empty()
+    }
+
+    pub fn pool_stats(&self) -> PoolStats {
+        self.pool.stats()
+    }
+
+    pub fn dag_session_nodes(&self, session_id: &str) -> Vec<(String, inference_agent::AgentNodeState, u64)> {
+        self.dag.session_nodes(session_id)
+    }
+
+    pub fn active_session_ids(&self) -> Vec<String> {
+        let mut sids: Vec<String> = self
+            .running
+            .iter()
+            .chain(self.waiting_ready.iter())
+            .chain(self.waiting_deps.values())
+            .filter_map(|s| s.req.agent.session_id.clone())
+            .collect();
+        sids.sort();
+        sids.dedup();
+        sids
+    }
+
+    /// Admits a newly popped submission into either `waiting_deps` or `waiting_ready`.
+    pub fn admit(&mut self, sub: PendingSubmission) {
+        if sub.cancel_flag.load(Ordering::Acquire) {
+            self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        let seq_id = self.next_seq_id;
+        self.next_seq_id += 1;
+        let now_ms = self.now_ms();
+        let namespace = CacheNamespaceKey::new(
+            &self.cfg.model_id,
+            sub.req.agent.effective_tenant(),
+            sub.req.agent.adapter_id.clone(),
+            self.cfg.rope_config_hash,
+            self.cfg.kv_dtype,
+        );
+
+        let is_ready = if sub.req.agent.has_dag_constraints() {
+            let est_work = (sub.req.prompt_tokens.len() + sub.req.sampling.max_tokens) as u64;
+            match self.dag.register(
+                sub.req.request_id.clone(),
+                sub.req.agent.clone(),
+                est_work,
+                now_ms,
+            ) {
+                Ok(reg) => reg.is_ready,
+                Err(e) => {
+                    let _ = sub.tx.send(TokenEvent::Error(RequestError::ExecutionFailed(
+                        e.to_string(),
+                    )));
+                    return;
+                }
+            }
+        } else {
+            true
+        };
+
+        self.metrics
+            .prompt_tokens_total
+            .fetch_add(sub.req.prompt_tokens.len() as u64, Ordering::Relaxed);
+        self.id_to_seq_id
+            .insert(sub.req.request_id.clone(), seq_id);
+
+        let all_tokens = sub.req.prompt_tokens.clone();
+        let state = SequenceState {
+            seq_id,
+            req: sub.req,
+            namespace,
+            tx: sub.tx,
+            cancel_flag: sub.cancel_flag,
+            submitted_at: sub.submitted_at,
+            submitted_at_ms: now_ms,
+            computed_tokens: 0,
+            prefix_hit_tokens: 0,
+            generated_tokens: 0,
+            first_token_at: None,
+            last_token_at: None,
+            scheduler_overhead_us: 0,
+            block_table: PagedBlockTable::new(self.cfg.block_size_tokens),
+            radix_handle: None,
+            needs_radix_insert: false,
+            all_tokens,
+        };
+
+        if is_ready {
+            self.waiting_ready.push_back(state);
+        } else {
+            self.waiting_deps.insert(state.req.request_id.clone(), state);
+        }
+    }
+
+    /// Releases a sequence's KV blocks, unpins radix handle, and cleans up.
+    fn cleanup_sequence(&mut self, mut seq: SequenceState) {
+        if let Some(h) = seq.radix_handle.take() {
+            self.radix.unpin_branch(h);
+        }
+        let _ = seq.block_table.release_all(&mut self.pool);
+        self.id_to_seq_id.remove(&seq.req.request_id);
+    }
+
+    /// Ensures at least `needed_blocks` free blocks by evicting unpinned radix leaves first,
+    /// then preempting lowest-priority running sequences if memory remains tight.
+    fn ensure_free_blocks(&mut self, needed_blocks: usize, protected_running_idx: Option<usize>) -> bool {
+        if self.pool.free_blocks() >= needed_blocks {
+            return true;
+        }
+        let deficit = needed_blocks - self.pool.free_blocks();
+        if let Ok(evicted) = self.radix.evict_blocks(deficit, &mut self.pool) {
+            if evicted > 0 {
+                self.metrics
+                    .kv_evictions_total
+                    .fetch_add(evicted as u64, Ordering::Relaxed);
+            }
+        }
+        if self.pool.free_blocks() >= needed_blocks {
+            return true;
+        }
+
+        // Preempt lowest-priority running sequence (recompute policy) if still short on blocks.
+        let now_ms = self.now_ms();
+        while self.pool.free_blocks() < needed_blocks {
+            let victim_idx = self
+                .running
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| Some(*idx) != protected_running_idx)
+                .min_by_key(|(_, s)| {
+                    if self.cfg.enable_agent_critical_path && s.req.agent.has_dag_constraints() {
+                        self.dag.effective_priority(&s.req.request_id, now_ms)
+                    } else {
+                        i64::from(s.req.agent.priority.unwrap_or(0)) * 1_000
+                            - (s.submitted_at_ms as i64)
+                    }
+                })
+                .map(|(idx, _)| idx);
+
+            let Some(v_idx) = victim_idx else {
+                break;
+            };
+            let mut victim = self.running.remove(v_idx);
+            if let Some(h) = victim.radix_handle.take() {
+                self.radix.unpin_branch(h);
+            }
+            let _ = victim.block_table.release_all(&mut self.pool);
+            victim.computed_tokens = 0;
+            victim.prefix_hit_tokens = 0;
+            victim.needs_radix_insert = false;
+            self.waiting_ready.push_front(victim);
+            self.metrics.preemptions_total.fetch_add(1, Ordering::Relaxed);
+        }
+
+        self.pool.free_blocks() >= needed_blocks
+    }
+
+    /// Prepares the next mixed prefill+decode `ExecutionBatch` without executing it yet.
+    pub fn prepare_step(&mut self) -> Option<PreparedStep> {
+        let step_start = Instant::now();
+
+        // 1. Reclaim cancelled sequences immediately.
+        let mut idx = 0;
+        while idx < self.running.len() {
+            if self.running[idx].cancel_flag.load(Ordering::Acquire) {
+                let seq = self.running.remove(idx);
+                let rid = seq.req.request_id.clone();
+                self.cleanup_sequence(seq);
+                self.cancel_dag_node(&rid);
+                self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
+            } else {
+                idx += 1;
+            }
+        }
+        self.waiting_ready.retain(|s| !s.cancel_flag.load(Ordering::Acquire));
+
+        if self.running.is_empty() && self.waiting_ready.is_empty() {
+            self.metrics.active_requests.store(0, Ordering::Relaxed);
+            self.metrics
+                .waiting_requests
+                .store(self.waiting_deps.len() as u64, Ordering::Relaxed);
+            return None;
+        }
+
+        self.step_counter += 1;
+        let step_id = self.step_counter;
+        let now_ms = self.now_ms();
+
+        // 2. Sort waiting_ready by composite critical-path + deadline + explicit priority.
+        if self.cfg.enable_agent_critical_path && self.waiting_ready.len() > 1 {
+            let slice = self.waiting_ready.make_contiguous();
+            slice.sort_by(|a, b| {
+                let pa = if a.req.agent.has_dag_constraints() {
+                    self.dag.effective_priority(&a.req.request_id, now_ms)
+                } else {
+                    i64::from(a.req.agent.priority.unwrap_or(0)) * 1_000
+                };
+                let pb = if b.req.agent.has_dag_constraints() {
+                    self.dag.effective_priority(&b.req.request_id, now_ms)
+                } else {
+                    i64::from(b.req.agent.priority.unwrap_or(0)) * 1_000
+                };
+                pb.cmp(&pa).then_with(|| a.seq_id.cmp(&b.seq_id))
+            });
+        }
+
+        let mut token_budget = self.cfg.max_prefill_tokens_per_step.max(1);
+        let max_batch = self.cfg.max_batch_size.max(1);
+        let eligible_count = (self.running.len() + self.waiting_ready.len()).max(1);
+        let chunk_cap = if self.cfg.enable_chunked_prefill && eligible_count > 1 {
+            (self.cfg.max_prefill_tokens_per_step / eligible_count).max(64)
+        } else {
+            self.cfg.max_prefill_tokens_per_step
+        };
+
+        let mut batch_seqs = Vec::with_capacity(self.running.len().min(max_batch) + 8);
+        let mut scheduled_seq_ids = Vec::with_capacity(max_batch);
+
+        // 3. Schedule currently running sequences (decode tokens + in-flight prefill chunks).
+        let mut r_idx = 0;
+        while r_idx < self.running.len() && batch_seqs.len() < max_batch && token_budget > 0 {
+            let prompt_len = self.running[r_idx].req.prompt_tokens.len();
+            let computed = self.running[r_idx].computed_tokens;
+            let is_prefill = computed < prompt_len;
+            let num_new = if is_prefill {
+                let rem = prompt_len - computed;
+                if self.cfg.enable_chunked_prefill {
+                    rem.min(chunk_cap).min(token_budget)
+                } else {
+                    rem.min(token_budget)
+                }
+            } else {
+                1
+            };
+            if num_new == 0 {
+                r_idx += 1;
+                continue;
+            }
+
+            let target_tokens = computed + num_new;
+            let current_blocks = self.running[r_idx].block_table.num_blocks();
+            let needed_blocks = target_tokens
+                .div_ceil(self.cfg.block_size_tokens)
+                .saturating_sub(current_blocks);
+            if needed_blocks > 0 && !self.ensure_free_blocks(needed_blocks, Some(r_idx)) {
+                r_idx += 1;
+                continue;
+            }
+            if self.running[r_idx]
+                .block_table
+                .ensure_capacity(target_tokens, &mut self.pool)
+                .is_err()
+            {
+                r_idx += 1;
+                continue;
+            }
+
+            let s = &self.running[r_idx];
+            let slice_tokens = if is_prefill {
+                s.all_tokens[computed..target_tokens].to_vec()
+            } else {
+                vec![*s.all_tokens.last().unwrap_or(&0)]
+            };
+            let is_final_prefill = is_prefill && target_tokens == prompt_len;
+            batch_seqs.push(ScheduledSeqInput {
+                seq_id: s.seq_id,
+                token_ids: slice_tokens,
+                position_offset: computed,
+                total_prompt_len: prompt_len,
+                is_prefill_chunk: is_prefill,
+                is_final_prefill_chunk: is_final_prefill,
+                block_table: s.block_table.blocks().to_vec(),
+                temperature: s.req.sampling.temperature,
+                top_p: s.req.sampling.top_p,
+                eos_token_id: s.req.eos_token_id,
+            });
+            scheduled_seq_ids.push(s.seq_id);
+            token_budget -= num_new;
+            r_idx += 1;
+        }
+
+        // 4. Admit waiting_ready sequences with RadixCache prefix matching.
+        while !self.waiting_ready.is_empty()
+            && batch_seqs.len() < max_batch
+            && token_budget > 0
+            && !self.pool.is_high_watermark()
+        {
+            let mut candidate = self.waiting_ready.pop_front().expect("non-empty");
+            let prompt_len = candidate.req.prompt_tokens.len();
+
+            if self.cfg.enable_radix_cache && candidate.computed_tokens == 0 && prompt_len > 0 {
+                let lookup_t0 = Instant::now();
+                if let Ok(pm) =
+                    self.radix
+                        .match_prefix(&candidate.namespace, &candidate.req.prompt_tokens, &mut self.pool)
+                {
+                    self.metrics
+                        .radix_lookup_us
+                        .record_us(lookup_t0.elapsed().as_micros() as u64);
+                    // Leave at least 1 prompt token to evaluate on final prefill step to sample token 0.
+                    let max_reusable = prompt_len.saturating_sub(1);
+                    let usable_tokens = if self.supports_external_paged_kv {
+                        pm.matched_tokens.min(max_reusable)
+                    } else {
+                        0
+                    };
+
+                    if pm.matched_tokens > 0 {
+                        self.metrics.prefix_cache_hits.fetch_add(1, Ordering::Relaxed);
+                        self.metrics
+                            .prefix_cached_tokens_reused
+                            .fetch_add(pm.matched_tokens as u64, Ordering::Relaxed);
+                    } else {
+                        self.metrics.prefix_cache_misses.fetch_add(1, Ordering::Relaxed);
+                    }
+
+                    if usable_tokens > 0 {
+                        let usable_blocks = usable_tokens / self.cfg.block_size_tokens;
+                        let used_prefix_blocks = pm.block_ids[..usable_blocks].to_vec();
+                        for &unused in &pm.block_ids[usable_blocks..] {
+                            let _ = self.pool.dec_ref(unused);
+                        }
+                        candidate.block_table = PagedBlockTable::from_prefix(
+                            self.cfg.block_size_tokens,
+                            used_prefix_blocks,
+                            usable_blocks * self.cfg.block_size_tokens,
+                        );
+                        candidate.prefix_hit_tokens = usable_blocks * self.cfg.block_size_tokens;
+                        candidate.computed_tokens = candidate.prefix_hit_tokens;
+                        if let Some(h) = pm.last_node {
+                            self.radix.pin_branch(h);
+                            candidate.radix_handle = Some(h);
+                        }
+                    } else {
+                        for b in pm.block_ids {
+                            let _ = self.pool.dec_ref(b);
+                        }
+                    }
+                }
+            }
+
+            let rem_prompt = prompt_len.saturating_sub(candidate.computed_tokens);
+            let num_new = if rem_prompt == 0 {
+                1
+            } else if self.cfg.enable_chunked_prefill {
+                rem_prompt.min(chunk_cap).min(token_budget)
+            } else {
+                rem_prompt.min(token_budget)
+            };
+
+            let target_tokens = candidate.computed_tokens + num_new;
+            let needed_blocks = target_tokens
+                .div_ceil(self.cfg.block_size_tokens)
+                .saturating_sub(candidate.block_table.num_blocks());
+            if needed_blocks > 0 && !self.ensure_free_blocks(needed_blocks, None) {
+                // Restore candidate to waiting queue and stop admitting this step.
+                self.cleanup_waiter_prefix(&mut candidate);
+                self.waiting_ready.push_front(candidate);
+                break;
+            }
+            if candidate
+                .block_table
+                .ensure_capacity(target_tokens, &mut self.pool)
+                .is_err()
+            {
+                self.cleanup_waiter_prefix(&mut candidate);
+                self.waiting_ready.push_front(candidate);
+                break;
+            }
+
+            candidate.needs_radix_insert = true;
+            if candidate.req.agent.has_dag_constraints() {
+                self.dag.mark_running(&candidate.req.request_id);
+            }
+
+            let slice_tokens = candidate.all_tokens[candidate.computed_tokens..target_tokens].to_vec();
+            let is_final_prefill = target_tokens >= prompt_len;
+            batch_seqs.push(ScheduledSeqInput {
+                seq_id: candidate.seq_id,
+                token_ids: slice_tokens,
+                position_offset: candidate.computed_tokens,
+                total_prompt_len: prompt_len,
+                is_prefill_chunk: true,
+                is_final_prefill_chunk: is_final_prefill,
+                block_table: candidate.block_table.blocks().to_vec(),
+                temperature: candidate.req.sampling.temperature,
+                top_p: candidate.req.sampling.top_p,
+                eos_token_id: candidate.req.eos_token_id,
+            });
+            scheduled_seq_ids.push(candidate.seq_id);
+            token_budget -= num_new;
+            self.running.push(candidate);
+        }
+
+        if batch_seqs.is_empty() {
+            return None;
+        }
+
+        let prepare_us = step_start.elapsed().as_micros() as u64;
+        self.metrics.scheduler_steps_total.fetch_add(1, Ordering::Relaxed);
+        self.metrics
+            .active_requests
+            .store(self.running.len() as u64, Ordering::Relaxed);
+        self.metrics.waiting_requests.store(
+            (self.waiting_ready.len() + self.waiting_deps.len()) as u64,
+            Ordering::Relaxed,
+        );
+
+        Some(PreparedStep {
+            batch: ExecutionBatch {
+                step_id,
+                sequences: batch_seqs,
+            },
+            scheduled_seq_ids,
+            prepare_us,
+            supports_external_paged_kv: self.supports_external_paged_kv,
+        })
+    }
+
+    fn cleanup_waiter_prefix(&mut self, candidate: &mut SequenceState) {
+        if let Some(h) = candidate.radix_handle.take() {
+            self.radix.unpin_branch(h);
+        }
+        let _ = candidate.block_table.release_all(&mut self.pool);
+        candidate.computed_tokens = 0;
+        candidate.prefix_hit_tokens = 0;
+    }
+
+    /// Commits outputs from `ModelExecutor::execute_step`, streams tokens, updates RadixCache,
+    /// and unblocks dependent DAG children. Returns `Vec<u64>` of finished sequence IDs.
+    pub fn commit_step(&mut self, prepared: &PreparedStep, output: StepOutput) -> Vec<u64> {
+        let commit_start = Instant::now();
+        self.metrics
+            .kernel_launch_us
+            .record_us(output.kernel_launch_us);
+        self.metrics
+            .gpu_active_us_total
+            .fetch_add(output.step_exec_us, Ordering::Relaxed);
+
+        let mut output_map: FxHashMap<u64, Option<u32>> =
+            FxHashMap::with_capacity_and_hasher(output.seq_outputs.len(), Default::default());
+        for s_out in output.seq_outputs {
+            output_map.insert(s_out.seq_id, s_out.sampled_token);
+        }
+
+        let mut finished_seq_ids = Vec::new();
+        let mut completed_req_ids = Vec::new();
+        let mut idx = 0usize;
+
+        while idx < self.running.len() {
+            let seq_id = self.running[idx].seq_id;
+            let Some(scheduled_input) = prepared.batch.sequences.iter().find(|s| s.seq_id == seq_id) else {
+                idx += 1;
+                continue;
+            };
+
+            self.running[idx].computed_tokens =
+                scheduled_input.position_offset + scheduled_input.token_ids.len();
+
+            let sampled = output_map.get(&seq_id).copied().flatten();
+            if let Some(tok) = sampled {
+                let now = Instant::now();
+                let s = &mut self.running[idx];
+                let is_first = s.first_token_at.is_none();
+                let elapsed_us = now.duration_since(s.submitted_at).as_micros() as u64;
+                if is_first {
+                    s.first_token_at = Some(now);
+                    self.metrics.ttft_us.record_us(elapsed_us);
+                    self.metrics.ttfb_us.record_us(elapsed_us);
+                } else if let Some(prev) = s.last_token_at {
+                    self.metrics
+                        .itl_us
+                        .record_us(now.duration_since(prev).as_micros() as u64);
+                }
+                s.last_token_at = Some(now);
+                s.generated_tokens += 1;
+                s.all_tokens.push(tok);
+                self.metrics
+                    .generated_tokens_total
+                    .fetch_add(1, Ordering::Relaxed);
+
+                let _ = s.tx.send(TokenEvent::Token {
+                    token_id: tok,
+                    is_first,
+                    elapsed_us,
+                });
+
+                let hit_eos = tok == s.req.eos_token_id;
+                let hit_max = s.generated_tokens >= s.req.sampling.max_tokens;
+                if hit_eos || hit_max {
+                    let finish_reason = if hit_eos { "stop" } else { "length" };
+                    let ttft_us = s
+                        .first_token_at
+                        .map(|t| t.duration_since(s.submitted_at).as_micros() as u64)
+                        .unwrap_or(elapsed_us);
+                    let decode_span_us = elapsed_us.saturating_sub(ttft_us);
+                    let tpot_us = if s.generated_tokens > 1 {
+                        decode_span_us / (s.generated_tokens as u64 - 1)
+                    } else {
+                        0
+                    };
+                    self.metrics.tpot_us.record_us(tpot_us);
+                    self.metrics.e2e_us.record_us(elapsed_us);
+                    self.metrics.goodput.record(ttft_us, tpot_us);
+
+                    let stats = RequestCompletionStats {
+                        prompt_tokens: s.req.prompt_tokens.len(),
+                        prefix_hit_tokens: s.prefix_hit_tokens,
+                        generated_tokens: s.generated_tokens,
+                        ttft_us,
+                        tpot_us,
+                        e2e_us: elapsed_us,
+                        scheduler_overhead_us: s.scheduler_overhead_us + prepared.prepare_us,
+                    };
+                    let _ = s.tx.send(TokenEvent::Finished {
+                        finish_reason,
+                        stats,
+                    });
+
+                    let finished = self.running.remove(idx);
+                    if self.cfg.enable_radix_cache && finished.needs_radix_insert {
+                        let bonus = if self.cfg.enable_predictive_retention
+                            && finished.req.agent.has_dag_constraints()
+                        {
+                            self.dag
+                                .predictive_retention_bonus(&finished.req.request_id)
+                        } else {
+                            0
+                        };
+                        let _ = self.radix.insert_prefix(
+                            &finished.namespace,
+                            &finished.all_tokens,
+                            finished.block_table.blocks(),
+                            &mut self.pool,
+                            bonus,
+                        );
+                    }
+                    completed_req_ids.push(finished.req.request_id.clone());
+                    finished_seq_ids.push(finished.seq_id);
+                    self.cleanup_sequence(finished);
+                    self.metrics.requests_completed.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+            } else if self.cfg.enable_radix_cache
+                && scheduled_input.is_final_prefill_chunk
+                && self.running[idx].needs_radix_insert
+            {
+                let bonus = if self.cfg.enable_predictive_retention
+                    && self.running[idx].req.agent.has_dag_constraints()
+                {
+                    self.dag
+                        .predictive_retention_bonus(&self.running[idx].req.request_id)
+                } else {
+                    0
+                };
+                if let Ok(Some(h)) = self.radix.insert_prefix(
+                    &self.running[idx].namespace,
+                    &self.running[idx].req.prompt_tokens,
+                    self.running[idx].block_table.blocks(),
+                    &mut self.pool,
+                    bonus,
+                ) {
+                    if let Some(old) = self.running[idx].radix_handle.replace(h) {
+                        self.radix.unpin_branch(old);
+                    }
+                    self.radix.pin_branch(h);
+                }
+            }
+
+            self.running[idx].scheduler_overhead_us += prepared.prepare_us;
+            idx += 1;
+        }
+
+        // Unblock any dependent agent DAG children whose upstream dependencies completed.
+        for rid in completed_req_ids {
+            let unblocked = self.dag.mark_completed(&rid);
+            for child_id in unblocked {
+                if let Some(child_seq) = self.waiting_deps.remove(&child_id) {
+                    self.waiting_ready.push_back(child_seq);
+                }
+            }
+        }
+
+        let total_step_cpu_us = prepared.prepare_us + commit_start.elapsed().as_micros() as u64;
+        self.metrics.scheduler_step_us.record_us(total_step_cpu_us);
+        self.metrics
+            .active_requests
+            .store(self.running.len() as u64, Ordering::Relaxed);
+        self.metrics.waiting_requests.store(
+            (self.waiting_ready.len() + self.waiting_deps.len()) as u64,
+            Ordering::Relaxed,
+        );
+        finished_seq_ids
+    }
+
+    fn cancel_dag_node(&mut self, request_id: &str) {
+        let cascaded = self.dag.mark_failed_or_cancelled(request_id, false);
+        for cid in cascaded {
+            if let Some(child) = self.waiting_deps.remove(&cid) {
+                let _ = child.tx.send(TokenEvent::Error(RequestError::Cancelled));
+                self.cleanup_sequence(child);
+                self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+}

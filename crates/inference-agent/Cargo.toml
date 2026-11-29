@@ -1,0 +1,11 @@
+[package]
+name = "inference-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Agent execution DAGs, critical-path prioritization, dependency gating, and cache-aware subagent routing"
+
+[dependencies]
+rustc-hash = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

@@ -1,0 +1,24 @@
+[package]
+name = "inference-executor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hardware-agnostic ModelExecutor trait with Simulated GPU, Candle (CPU/Metal/CUDA), CUDA graph buckets, and FlashInfer FFI"
+
+[features]
+default = ["cpu"]
+cpu = []
+metal = ["candle-core/metal", "candle-nn/metal", "candle-transformers/metal", "inference-memory/metal"]
+cuda = ["candle-core/cuda", "candle-nn/cuda", "candle-transformers/cuda", "inference-memory/cuda"]
+
+[dependencies]
+candle-core = { workspace = true }
+candle-nn = { workspace = true }
+candle-transformers = { workspace = true }
+inference-memory = { workspace = true }
+parking_lot = { workspace = true }
+rand = { workspace = true }
+rustc-hash = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
