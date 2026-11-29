@@ -863,10 +863,8 @@ impl PagedCandleQwen3Executor {
                 }
                 Err(e) => {
                     bucket.capture_disabled = true;
-                    tracing::warn!(
-                        bucket_size,
-                        error = %e,
-                        "CUDA Graph capture failed; falling back to eager batched CUDA for this bucket"
+                    eprintln!(
+                        "WARN: CUDA Graph capture failed for bucket {bucket_size} ({e}); falling back to eager batched CUDA"
                     );
                 }
             }

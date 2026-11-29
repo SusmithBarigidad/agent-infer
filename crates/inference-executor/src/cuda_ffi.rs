@@ -258,7 +258,7 @@ pub mod ops {
     fn tensor_ptr<'a>(
         t: &'a Tensor,
         stream: &'a CudaStream,
-    ) -> Result<(*mut c_void, std::sync::RwLockReadGuard<'a, Storage>, SyncOnDrop<'a>), ExecutorError>
+    ) -> Result<(*mut c_void, parking_lot::RwLockReadGuard<'a, Storage>, SyncOnDrop<'a>), ExecutorError>
     {
         let (storage, layout) = t.storage_and_layout();
         let cs = match &*storage {
@@ -269,7 +269,7 @@ pub mod ops {
                 ))
             }
         };
-        let off_bytes = layout.start_offset() * cs.dtype().size_in_bytes();
+        let off_bytes = layout.start_offset() * t.dtype().size_in_bytes();
         let (base_u64, guard) = match &cs.slice {
             CudaStorageSlice::BF16(s) => s.device_ptr(stream),
             CudaStorageSlice::F32(s) => s.device_ptr(stream),
