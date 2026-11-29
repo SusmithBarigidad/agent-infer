@@ -852,13 +852,14 @@ fn argmax_f32(logits: &[f32]) -> u32 {
         .unwrap_or(0)
 }
 
-/// Validates real pretrained `Qwen/Qwen3-0.6B` weights (safetensors + `tokenizer.json`) on CPU
-/// and/or Apple Metal: incremental KV vs full-prefill numerical equivalence, CPU vs Metal token
-/// agreement, verbatim greedy transcripts, and repeated-trial throughput/latency measurements.
+/// Validates real pretrained Qwen3 weights (safetensors + `tokenizer.json`) on CPU,
+/// Apple Metal, or NVIDIA CUDA: incremental KV vs full-prefill numerical equivalence,
+/// cross-device CPU token agreement, verbatim greedy transcripts, and repeated-trial latency.
 pub fn run_pretrained_qwen3_validation(
     weights_dir: &str,
-    use_metal: bool,
-    compare_cpu_metal: bool,
+    target_kind: CandleDeviceKind,
+    preset: ModelPreset,
+    compare_cpu: bool,
     trials: usize,
     max_tokens: usize,
     dtype_override: Option<&str>,
@@ -870,22 +871,18 @@ pub fn run_pretrained_qwen3_validation(
     let tokenizer = HfTokenizer::from_file(&tok_path, Some(151_645))
         .map_err(|e| anyhow::anyhow!("tokenizer load error ({}): {e}", tok_path.display()))?;
 
-    let target_kind = if use_metal {
-        CandleDeviceKind::Metal
-    } else {
-        CandleDeviceKind::Cpu
-    };
     let load_t0 = Instant::now();
     let exec = CandleExecutor::from_safetensors_dir_with_dtype(
         target_kind,
         dir,
-        ModelPreset::Qwen3_0_6B,
+        preset,
         2048,
         dtype_override,
     )?;
     let load_ms = load_t0.elapsed().as_secs_f64() * 1e3;
     println!(
-        "=== Pretrained Qwen/Qwen3-0.6B Validation (device={}, dtype={:?}, load_ms={:.1}) ===",
+        "=== Pretrained {} Validation (device={}, dtype={:?}, load_ms={:.1}) ===",
+        preset.name(),
         target_kind.as_device_kind(),
         exec.dtype(),
         load_ms
@@ -1050,11 +1047,11 @@ pub fn run_pretrained_qwen3_validation(
         c_tpot.ci95_half,
     );
 
-    if compare_cpu_metal {
+    if compare_cpu && target_kind != CandleDeviceKind::Cpu {
         let cpu_exec = CandleExecutor::from_safetensors_dir_with_dtype(
             CandleDeviceKind::Cpu,
             dir,
-            ModelPreset::Qwen3_0_6B,
+            preset,
             2048,
             Some("f32"),
         )?;
@@ -1062,14 +1059,18 @@ pub fn run_pretrained_qwen3_validation(
         let mut exact_tok_matches = 0usize;
         let cpu_logits0 = cpu_exec.forward_logits(800_001, &p0_ids, 0)?;
         cpu_exec.release_seq(800_001);
-        let max_cpu_metal_diff = cpu_logits0
+        let max_cpu_target_diff = cpu_logits0
             .iter()
             .zip(logits_full.iter())
             .map(|(a, b)| (a - b).abs())
             .fold(0.0f32, f32::max);
 
-        println!("\n=== CPU (F32) vs Metal ({:?}) Cross-Device Equivalence ===", exec.dtype());
-        println!("Prompt 1 Prefill Logit max_abs_diff = {:.5}", max_cpu_metal_diff);
+        println!(
+            "\n=== CPU (F32) vs {} ({:?}) Cross-Device Equivalence ===",
+            target_kind.as_device_kind(),
+            exec.dtype()
+        );
+        println!("Prompt 1 Prefill Logit max_abs_diff = {:.5}", max_cpu_target_diff);
         for (idx, (label, prompt_ids, metal_gen, metal_text)) in transcripts.iter().enumerate() {
             let (cpu_gen, _, _) = run_greedy_once(&cpu_exec, 800_100 + idx as u64, prompt_ids)?;
             let cpu_text = tokenizer

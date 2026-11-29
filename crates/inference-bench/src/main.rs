@@ -5,7 +5,7 @@ use inference_bench::runner::{
     run_parity_bench, run_pretrained_qwen3_validation, run_strategy_comparison,
 };
 use inference_bench::workload::WorkloadKind;
-use inference_executor::SimulationTimingMode;
+use inference_executor::{CandleDeviceKind, ModelPreset, SimulationTimingMode};
 use inference_scheduler::SchedulerConfig;
 
 #[derive(Parser, Debug)]
@@ -61,12 +61,18 @@ enum Command {
         #[arg(long, default_value_t = 10)]
         trials: usize,
     },
-    /// Run EXP-09 real pretrained Qwen/Qwen3-0.6B validation on CPU and/or Apple Metal
+    /// Run real pretrained Qwen3 validation on CPU, Apple Metal, or NVIDIA CUDA
     ValidateQwen3 {
         #[arg(long, default_value = "research/models/qwen3-0.6b")]
         weights_dir: String,
+        #[arg(long, default_value = "qwen3-0.6b")]
+        model_preset: String,
         #[arg(long, default_value_t = false)]
         metal: bool,
+        #[arg(long, default_value_t = false)]
+        cuda: bool,
+        #[arg(long, default_value_t = false)]
+        compare_cpu: bool,
         #[arg(long, default_value_t = false)]
         compare_cpu_metal: bool,
         #[arg(long, default_value_t = 3)]
@@ -182,16 +188,39 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::ValidateQwen3 {
             weights_dir,
+            model_preset,
             metal,
+            cuda,
+            compare_cpu,
             compare_cpu_metal,
             trials,
             max_tokens,
             dtype,
         } => {
+            if metal && cuda {
+                anyhow::bail!("--metal and --cuda are mutually exclusive");
+            }
+            let preset = match model_preset.to_ascii_lowercase().as_str() {
+                "tiny-test" => ModelPreset::TinyTest,
+                "qwen3-0.6b" | "qwen3-0-6b" => ModelPreset::Qwen3_0_6B,
+                "qwen3-4b" => ModelPreset::Qwen3_4B,
+                "qwen3-8b" => ModelPreset::Qwen3_8B,
+                other => anyhow::bail!(
+                    "unknown --model-preset '{other}' (expected qwen3-0.6b, qwen3-4b, qwen3-8b, or tiny-test)"
+                ),
+            };
+            let target_kind = if cuda {
+                CandleDeviceKind::Cuda
+            } else if metal {
+                CandleDeviceKind::Metal
+            } else {
+                CandleDeviceKind::Cpu
+            };
             run_pretrained_qwen3_validation(
                 &weights_dir,
-                metal,
-                compare_cpu_metal,
+                target_kind,
+                preset,
+                compare_cpu || compare_cpu_metal,
                 trials,
                 max_tokens,
                 dtype.as_deref(),
