@@ -149,17 +149,21 @@ pub fn run_candle_validation(use_metal: bool) -> anyhow::Result<String> {
 
     if use_metal {
         let metal = CandleExecutor::new_tiny_deterministic(CandleDeviceKind::Metal, 512, 128)?;
-        let t_met = Instant::now();
+        let t_cold = Instant::now();
         let met_logits = metal.forward_logits(1, &prompt, 0)?;
-        let met_us = t_met.elapsed().as_micros();
+        let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
+        // Warm pass after Metal shader compilation
+        let t_warm = Instant::now();
+        let _ = metal.forward_logits(2, &prompt, 0)?;
+        let warm_us = t_warm.elapsed().as_micros();
         let metal_diff = cpu_logits
             .iter()
             .zip(met_logits.iter())
             .map(|(a, b)| (a - b).abs())
             .fold(0.0f32, f32::max);
         Ok(format!(
-            "Candle Validation PASS | CPU prefill={}us | Metal prefill={}us | inc_kv_max_diff={:.2e} | cpu_vs_metal_max_diff={:.2e}",
-            cpu_us, met_us, inc_diff, metal_diff
+            "Candle Validation PASS | CPU prefill={}us | Metal cold_jit={:.1}ms | Metal warm_prefill={}us | inc_kv_max_diff={:.2e} | cpu_vs_metal_max_diff={:.2e}",
+            cpu_us, cold_ms, warm_us, inc_diff, metal_diff
         ))
     } else {
         Ok(format!(

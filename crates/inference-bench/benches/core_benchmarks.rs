@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
+use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion};
 use inference_agent::{AgentDagManager, AgentMetadata};
 use inference_cache::{CacheNamespaceKey, RadixCache};
 use inference_memory::{BlockConfig, BlockPool};
@@ -9,6 +9,7 @@ use inference_metrics::MetricsRegistry;
 use inference_scheduler::{
     ContinuousBatchScheduler, InferenceRequest, SamplingParams, SchedulerConfig,
 };
+use inference_server::sse::format_chat_sse_chunk;
 use inference_tokenizer::{FastByteTokenizer, StreamingDetokenizer, Tokenizer};
 use std::sync::atomic::AtomicBool;
 use tokio::sync::mpsc;
@@ -62,35 +63,55 @@ fn bench_scheduler_step(c: &mut Criterion) {
     let mut group = c.benchmark_group("scheduler_prepare_step");
     for conc in [1usize, 8, 32, 64, 128, 256] {
         group.bench_with_input(BenchmarkId::from_parameter(conc), &conc, |b, &c_level| {
-            b.iter(|| {
-                let cfg = SchedulerConfig {
-                    max_batch_size: 512,
-                    max_prefill_tokens_per_step: 8192,
-                    ..Default::default()
-                };
-                let pool = BlockPool::new(BlockConfig::qwen3_8b(32768, 16), 0.98);
-                let metrics = Arc::new(MetricsRegistry::default());
-                let mut sched = ContinuousBatchScheduler::new(cfg, pool, metrics, true);
-                let (tx, _rx) = mpsc::unbounded_channel();
-                for j in 0..c_level {
-                    sched.admit(inference_scheduler::scheduler::PendingSubmission {
-                        req: InferenceRequest {
-                            request_id: format!("r-{j}"),
-                            prompt_tokens: vec![42u32; 64],
-                            sampling: SamplingParams::default(),
-                            eos_token_id: 256,
-                            agent: AgentMetadata::default(),
-                        },
-                        tx: tx.clone(),
-                        cancel_flag: Arc::new(AtomicBool::new(false)),
-                        submitted_at: Instant::now(),
-                    });
-                }
-                let _ = sched.prepare_step();
-            });
+            b.iter_batched(
+                || {
+                    let cfg = SchedulerConfig {
+                        max_batch_size: 512,
+                        max_prefill_tokens_per_step: 32768,
+                        ..Default::default()
+                    };
+                    let pool = BlockPool::new(BlockConfig::qwen3_8b(32768, 16), 0.98);
+                    let metrics = Arc::new(MetricsRegistry::default());
+                    let mut sched = ContinuousBatchScheduler::new(cfg, pool, metrics, true);
+                    let (tx, _rx) = mpsc::unbounded_channel();
+                    for j in 0..c_level {
+                        sched.admit(inference_scheduler::scheduler::PendingSubmission {
+                            req: InferenceRequest {
+                                request_id: format!("r-{j}"),
+                                prompt_tokens: vec![42u32; 64],
+                                sampling: SamplingParams::default(),
+                                eos_token_id: 256,
+                                agent: AgentMetadata::default(),
+                            },
+                            tx: tx.clone(),
+                            cancel_flag: Arc::new(AtomicBool::new(false)),
+                            submitted_at: Instant::now(),
+                        });
+                    }
+                    sched
+                },
+                |mut sched| {
+                    let _ = sched.prepare_step();
+                },
+                BatchSize::SmallInput,
+            );
         });
     }
     group.finish();
+}
+
+fn bench_sse_format(c: &mut Criterion) {
+    c.benchmark_group("sse_framing")
+        .bench_function("format_chat_sse_chunk", |b| {
+            b.iter(|| {
+                format_chat_sse_chunk(
+                    "chatcmpl-0123456789abcdef",
+                    "Qwen/Qwen3-8B",
+                    " inference",
+                    None,
+                )
+            });
+        });
 }
 
 fn bench_agent_dag(c: &mut Criterion) {
@@ -150,6 +171,7 @@ criterion_group!(
     bench_block_pool,
     bench_scheduler_step,
     bench_agent_dag,
-    bench_tokenizer
+    bench_tokenizer,
+    bench_sse_format
 );
 criterion_main!(benches);

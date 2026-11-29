@@ -29,6 +29,7 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
+inference-server = { path = "../inference-server" }
 inference-tokenizer = { workspace = true }
 
 [[bench]]
