@@ -455,7 +455,8 @@ pub async fn run_chunked_prefill_study(trials: usize) {
 /// mixed prefill/decode, and concurrent burst workloads with 95% confidence intervals.
 pub async fn run_strategy_comparison(trials: usize) {
     let trials = trials.max(2);
-    let strategies: [(&str, fn() -> SchedulerConfig); 5] = [
+    type StrategySpec = (&'static str, fn() -> SchedulerConfig);
+    let strategies: [StrategySpec; 5] = [
         ("fifo", || SchedulerConfig {
             max_prefill_tokens_per_step: 512,
             chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
