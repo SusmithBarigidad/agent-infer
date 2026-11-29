@@ -12,7 +12,9 @@ use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use crate::coalescing::{CoalesceDecision, InFlightPrefixTracker};
+use crate::coalescing::{
+    CoalesceDecision, InFlightPrefixTracker, PrefixFailureReason, SharedPrefixState,
+};
 use crate::config::{ChunkedPrefillPolicy, SchedulerConfig};
 use crate::request::{InferenceRequest, RequestCompletionStats, RequestError, TokenEvent};
 
@@ -50,6 +52,7 @@ struct SequenceState {
     needs_radix_insert: bool,
     bypass_coalesce: bool,
     promised_coalesce_tokens: usize,
+    waited_leader_seq_id: Option<u64>,
     all_tokens: Vec<u32>,
 }
 
@@ -132,6 +135,10 @@ impl ContinuousBatchScheduler {
         self.pool.stats()
     }
 
+    pub fn coalescing_state(&self, seq_id: u64) -> Option<&SharedPrefixState> {
+        self.coalescing.leader_state(seq_id)
+    }
+
     pub fn dag_session_nodes(&self, session_id: &str) -> Vec<(String, inference_agent::AgentNodeState, u64)> {
         self.dag.session_nodes(session_id)
     }
@@ -212,6 +219,7 @@ impl ContinuousBatchScheduler {
             needs_radix_insert: false,
             bypass_coalesce: false,
             promised_coalesce_tokens: 0,
+            waited_leader_seq_id: None,
             all_tokens,
         };
 
@@ -235,8 +243,13 @@ impl ContinuousBatchScheduler {
     }
 
     /// Promotes the highest-priority remaining follower if a leader was removed prematurely.
-    fn handle_leader_removed(&mut self, leader_seq_id: u64, count_failover: bool) {
-        let (promoted_opt, reattached) = self.coalescing.on_leader_removed(leader_seq_id);
+    fn handle_leader_removed(
+        &mut self,
+        leader_seq_id: u64,
+        count_failover: bool,
+        reason: Option<PrefixFailureReason>,
+    ) {
+        let (promoted_opt, reattached) = self.coalescing.on_leader_removed(leader_seq_id, reason);
         if let Some(promoted_id) = promoted_opt {
             if let Some(mut promoted) = self.waiting_coalesced.remove(&promoted_id) {
                 if count_failover {
@@ -255,6 +268,7 @@ impl ContinuousBatchScheduler {
                 }
                 promoted.bypass_coalesce = true;
                 promoted.promised_coalesce_tokens = 0;
+                promoted.waited_leader_seq_id = None;
                 self.waiting_ready.push_front(promoted);
             }
         }
@@ -320,8 +334,9 @@ impl ContinuousBatchScheduler {
             victim.prefix_hit_tokens = 0;
             victim.needs_radix_insert = false;
             victim.promised_coalesce_tokens = 0;
+            victim.waited_leader_seq_id = None;
             self.waiting_ready.push_front(victim);
-            self.handle_leader_removed(victim_seq_id, true);
+            self.handle_leader_removed(victim_seq_id, true, Some(PrefixFailureReason::LeaderPreempted));
             self.metrics.preemptions_total.fetch_add(1, Ordering::Relaxed);
         }
 
@@ -340,7 +355,7 @@ impl ContinuousBatchScheduler {
                 let sid = seq.seq_id;
                 let rid = seq.req.request_id.clone();
                 self.cleanup_sequence(seq);
-                self.handle_leader_removed(sid, true);
+                self.handle_leader_removed(sid, true, Some(PrefixFailureReason::LeaderCancelled));
                 self.cancel_dag_node(&rid);
                 self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
             } else {
@@ -368,15 +383,18 @@ impl ContinuousBatchScheduler {
                 self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
             }
         }
-        // Starvation guard: release followers waiting beyond `max_wait_steps`.
+        // Progress-aware starvation guard: expire followers only when their leader stops advancing
+        // or exceeds the multi-chunk progress bound.
         if self.cfg.coalesce.enabled && !self.waiting_coalesced.is_empty() {
-            let expired = self
-                .coalescing
-                .tick_and_release_expired(self.cfg.coalesce.max_wait_steps);
+            let expired = self.coalescing.tick_and_release_expired(
+                self.cfg.coalesce.max_wait_steps,
+                self.cfg.coalesce.min_adaptive_chunk_tokens,
+            );
             for fid in expired {
                 if let Some(mut f) = self.waiting_coalesced.remove(&fid) {
                     f.bypass_coalesce = true;
                     f.promised_coalesce_tokens = 0;
+                    f.waited_leader_seq_id = None;
                     self.metrics
                         .coalesce_failed_attempts_total
                         .fetch_add(1, Ordering::Relaxed);
@@ -384,7 +402,25 @@ impl ContinuousBatchScheduler {
                 }
             }
         }
-        self.waiting_ready.retain(|s| !s.cancel_flag.load(Ordering::Acquire));
+        let mut r_idx = 0usize;
+        while r_idx < self.waiting_ready.len() {
+            if self.waiting_ready[r_idx].cancel_flag.load(Ordering::Acquire) {
+                if let Some(mut seq) = self.waiting_ready.remove(r_idx) {
+                    let rid = seq.req.request_id.clone();
+                    if seq.promised_coalesce_tokens > 0 {
+                        seq.promised_coalesce_tokens = 0;
+                        self.metrics
+                            .coalesce_failed_attempts_total
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
+                    self.cleanup_sequence(seq);
+                    self.cancel_dag_node(&rid);
+                    self.metrics.requests_cancelled.fetch_add(1, Ordering::Relaxed);
+                }
+            } else {
+                r_idx += 1;
+            }
+        }
 
         if self.running.is_empty() && self.waiting_ready.is_empty() {
             self.metrics.active_requests.store(0, Ordering::Relaxed);
@@ -607,6 +643,9 @@ impl ContinuousBatchScheduler {
             let slice_tokens = self.running[r_idx].all_tokens[computed..target_tokens].to_vec();
 
             let s = &self.running[r_idx];
+            if self.cfg.coalesce.enabled {
+                self.coalescing.mark_leader_computing(s.seq_id, target_tokens);
+            }
             let is_final_prefill = target_tokens == prompt_len;
             batch_seqs.push(ScheduledSeqInput {
                 seq_id: s.seq_id,
@@ -712,6 +751,7 @@ impl ContinuousBatchScheduler {
                         };
                         let cid = candidate.seq_id;
                         candidate.promised_coalesce_tokens = shared_tokens;
+                        candidate.waited_leader_seq_id = Some(leader_seq_id);
                         self.waiting_coalesced.insert(cid, candidate);
                         self.coalescing
                             .attach_follower(cid, leader_seq_id, shared_tokens, prio);
@@ -737,6 +777,7 @@ impl ContinuousBatchScheduler {
 
             // Record honest physical vs. potential prefix reuse at actual admission time.
             let promised = candidate.promised_coalesce_tokens;
+            let waited_leader_sid = candidate.waited_leader_seq_id.take();
             candidate.promised_coalesce_tokens = 0;
 
             if let Some(pm) = pending_pm {
@@ -776,6 +817,9 @@ impl ContinuousBatchScheduler {
                             .fetch_add(avoided as u64, Ordering::Relaxed);
                     }
                     if avoided < promised {
+                        if let Some(lsid) = waited_leader_sid {
+                            self.coalescing.mark_evicted(lsid);
+                        }
                         self.metrics
                             .coalesce_failed_attempts_total
                             .fetch_add(1, Ordering::Relaxed);
@@ -807,6 +851,9 @@ impl ContinuousBatchScheduler {
             } else {
                 self.metrics.prefix_cache_misses.fetch_add(1, Ordering::Relaxed);
                 if promised > 0 {
+                    if let Some(lsid) = waited_leader_sid {
+                        self.coalescing.mark_evicted(lsid);
+                    }
                     self.metrics
                         .coalesce_failed_attempts_total
                         .fetch_add(1, Ordering::Relaxed);
@@ -857,6 +904,8 @@ impl ContinuousBatchScheduler {
                     candidate.req.prompt_tokens.clone(),
                     candidate.computed_tokens,
                 );
+                self.coalescing
+                    .mark_leader_computing(candidate.seq_id, target_tokens);
                 leaders_admitted_this_step += 1;
             }
 
@@ -926,6 +975,7 @@ impl ContinuousBatchScheduler {
                             };
                             let cid = candidate.seq_id;
                             candidate.promised_coalesce_tokens = shared_tokens;
+                            candidate.waited_leader_seq_id = Some(leader_seq_id);
                             self.waiting_coalesced.insert(cid, candidate);
                             self.coalescing
                                 .attach_follower(cid, leader_seq_id, shared_tokens, prio);
@@ -1032,9 +1082,11 @@ impl ContinuousBatchScheduler {
 
             self.running[idx].computed_tokens = next_computed;
             if self.cfg.coalesce.enabled {
-                self.coalescing.update_leader_progress(seq_id, next_computed);
-                let (cp_tokens, released_fids) = self.coalescing.collect_satisfied_followers(seq_id);
-                if cp_tokens > 0 && !released_fids.is_empty() && self.cfg.enable_radix_cache {
+                let pending_cp = self
+                    .coalescing
+                    .pending_checkpoint_tokens(seq_id, next_computed);
+                let mut cp_handle_opt = None;
+                if pending_cp > 0 && self.cfg.enable_radix_cache {
                     let bonus = if self.cfg.enable_predictive_retention
                         && self.running[idx].req.agent.has_dag_constraints()
                     {
@@ -1044,11 +1096,10 @@ impl ContinuousBatchScheduler {
                     } else {
                         5_000
                     };
-                    let cp_aligned = (cp_tokens / self.cfg.block_size_tokens)
-                        * self.cfg.block_size_tokens;
+                    let cp_aligned =
+                        (pending_cp / self.cfg.block_size_tokens) * self.cfg.block_size_tokens;
                     let cp_blocks_len = cp_aligned / self.cfg.block_size_tokens;
-                    let blocks_slice =
-                        &self.running[idx].block_table.blocks()[..cp_blocks_len];
+                    let blocks_slice = &self.running[idx].block_table.blocks()[..cp_blocks_len];
                     if let Ok(Some(h)) = self.radix.insert_prefix(
                         &self.running[idx].namespace,
                         &self.running[idx].all_tokens[..cp_aligned],
@@ -1056,6 +1107,14 @@ impl ContinuousBatchScheduler {
                         &mut self.pool,
                         bonus,
                     ) {
+                        cp_handle_opt = Some(h);
+                    }
+                }
+                let (_cp_tokens, released_fids) =
+                    self.coalescing
+                        .commit_leader_progress(seq_id, next_computed, cp_handle_opt);
+                if !released_fids.is_empty() {
+                    if let Some(h) = cp_handle_opt {
                         for &fid in &released_fids {
                             self.radix.pin_branch(h);
                             self.temp_checkpoint_pins.insert(fid, h);
@@ -1152,7 +1211,7 @@ impl ContinuousBatchScheduler {
                     completed_req_ids.push(finished.req.request_id.clone());
                     finished_seq_ids.push(fin_sid);
                     self.cleanup_sequence(finished);
-                    self.handle_leader_removed(fin_sid, false);
+                    self.handle_leader_removed(fin_sid, false, None);
                     self.metrics.requests_completed.fetch_add(1, Ordering::Relaxed);
                     let _ = tx_fin.send(TokenEvent::Finished {
                         finish_reason,
@@ -1213,6 +1272,42 @@ impl ContinuousBatchScheduler {
             Ordering::Relaxed,
         );
         finished_seq_ids
+    }
+
+    /// Handles a GPU/executor step failure safely: fails active batch sequences, transitions any
+    /// affected coalescing leaders to `Failed { LeaderErrored }`, promotes waiting followers, and
+    /// releases all KV blocks cleanly without leaving stale scheduler state.
+    pub fn on_step_failed(&mut self, prepared: &PreparedStep, err_msg: &str) -> Vec<u64> {
+        let failed_set: FxHashSet<u64> = prepared.scheduled_seq_ids.iter().copied().collect();
+        let mut removed_sids = Vec::new();
+        let mut idx = 0usize;
+        while idx < self.running.len() {
+            let sid = self.running[idx].seq_id;
+            if failed_set.contains(&sid) {
+                let seq = self.running.remove(idx);
+                let rid = seq.req.request_id.clone();
+                let _ = seq
+                    .tx
+                    .send(TokenEvent::Error(RequestError::ExecutionFailed(
+                        err_msg.to_string(),
+                    )));
+                self.cleanup_sequence(seq);
+                self.handle_leader_removed(sid, true, Some(PrefixFailureReason::LeaderErrored));
+                self.cancel_dag_node(&rid);
+                removed_sids.push(sid);
+            } else {
+                idx += 1;
+            }
+        }
+        self.metrics
+            .active_requests
+            .store(self.running.len() as u64, Ordering::Relaxed);
+        self.metrics.waiting_requests.store(
+            (self.waiting_ready.len() + self.waiting_deps.len() + self.waiting_coalesced.len())
+                as u64,
+            Ordering::Relaxed,
+        );
+        removed_sids
     }
 
     fn cancel_dag_node(&mut self, request_id: &str) {
@@ -1554,10 +1649,8 @@ mod coalescing_tests {
             snap.prefill_tokens_computed_total + snap.prefix_cached_tokens_reused
         );
 
-        // 2. Expiry failure under Adaptive chunking: follower attaches when active_decodes == 0
-        // (`chunk_cap = 128`, `384 / 128 = 3 <= max_wait_steps 3`), then two short requests enter decode
-        // and reduce Adaptive `chunk_cap` to 85, so the follower expires before 384 completes and must
-        // record `coalesce_failed_attempts_total == 1` with ZERO `coalesced_tokens_avoided_total`.
+        // 2. Progress-aware wait guard under Adaptive chunking: follower attaches and stays
+        // attached without premature expiry as long as the leader progresses forward.
         use crate::config::CoalesceConfig;
         let cfg_exp = SchedulerConfig {
             block_size_tokens: 16,
@@ -1586,18 +1679,311 @@ mod coalescing_tests {
             sched_exp.admit(blk);
         }
         let (sl, _) = make_sub("leader", p384.clone(), AgentMetadata::default());
-        let (sf, _) = make_sub("follower", p384, AgentMetadata::default());
+        let (sf, _) = make_sub("follower", p384.clone(), AgentMetadata::default());
+        let (sf_cancel, _) = make_sub("follower-cancelled", p384, AgentMetadata::default());
+        let sf_cancel_flag = Arc::clone(&sf_cancel.cancel_flag);
         sched_exp.admit(sl);
         sched_exp.admit(sf);
+        sched_exp.admit(sf_cancel);
+
+        // Step 1: followers attach; cancel `sf_cancel` before leader finishes.
+        let p1 = sched_exp.prepare_step().unwrap();
+        let o1 = exec.execute_step(&p1.batch).unwrap();
+        sched_exp.commit_step(&p1, o1);
+        sf_cancel_flag.store(true, Ordering::Release);
 
         while let Some(prep) = sched_exp.prepare_step() {
             let out = exec.execute_step(&prep.batch).unwrap();
             let _ = sched_exp.commit_step(&prep, out);
         }
         let s_exp = sched_exp.metrics.snapshot();
-        assert_eq!(s_exp.coalesced_requests_total, 1);
+        assert_eq!(s_exp.coalesced_requests_total, 2);
+        // `sf_cancel` records 1 failed attempt (0 avoided tokens); `sf` rides progress-aware guard cleanly!
         assert_eq!(s_exp.coalesce_failed_attempts_total, 1);
-        assert_eq!(s_exp.coalesced_tokens_avoided_total, 0);
-        assert_eq!(s_exp.coalesced_tokens_saved_total, 0);
+        assert_eq!(s_exp.coalesced_tokens_avoided_total, 384);
+        assert_eq!(s_exp.coalesced_tokens_saved_total, 384);
+    }
+
+    #[test]
+    fn explicit_prefix_lifecycle_transitions_and_stall_expiry() {
+        let cfg = SchedulerConfig {
+            block_size_tokens: 16,
+            max_prefill_tokens_per_step: 256,
+            chunked_prefill_policy: ChunkedPrefillPolicy::SequentialFixed(256),
+            ..Default::default()
+        };
+        let mut sched = make_sched(cfg, 512);
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_0_6B,
+            GpuProfile::H100_80GB,
+            SimulationTimingMode::ZeroDelay,
+            512,
+            16,
+            true,
+        );
+
+        let mut shared = vec![151_644u32, 872, 198];
+        shared.extend(100..617); // 520 tokens -> 512 aligned
+        let (sl, _) = make_sub("leader", [shared.clone(), vec![1; 16]].concat(), AgentMetadata::default());
+        let (sf, _) = make_sub("follower", [shared.clone(), vec![2; 16]].concat(), AgentMetadata::default());
+        sched.admit(sl);
+        sched.admit(sf);
+
+        // Step 1 prepare transitions leader -> Computing { 0 -> 256 }
+        let p1 = sched.prepare_step().unwrap();
+        let leader_sid = p1.batch.sequences[0].seq_id;
+        assert_eq!(
+            sched.coalescing_state(leader_sid),
+            Some(&SharedPrefixState::Computing {
+                computed_tokens: 0,
+                target_tokens: 256
+            })
+        );
+        let o1 = exec.execute_step(&p1.batch).unwrap();
+        sched.commit_step(&p1, o1);
+
+        // Step 2 completes 512 tokens -> Ready { ready_tokens: 512, radix_handle: Some(...) }
+        let p2 = sched.prepare_step().unwrap();
+        assert_eq!(
+            sched.coalescing_state(leader_sid),
+            Some(&SharedPrefixState::Computing {
+                computed_tokens: 256,
+                target_tokens: 512
+            })
+        );
+        let o2 = exec.execute_step(&p2.batch).unwrap();
+        sched.commit_step(&p2, o2);
+        assert!(matches!(
+            sched.coalescing_state(leader_sid),
+            Some(&SharedPrefixState::Ready {
+                ready_tokens: 512,
+                radix_handle: Some(_)
+            })
+        ));
+
+        while let Some(prep) = sched.prepare_step() {
+            let out = exec.execute_step(&prep.batch).unwrap();
+            let _ = sched.commit_step(&prep, out);
+        }
+        assert_eq!(sched.metrics.snapshot().coalesced_tokens_avoided_total, 512);
+
+        // Direct tracker test: stalled leader (`computed == 0` across >2 ticks) expires, whereas
+        // actively progressing leader does not.
+        let mut tracker = InFlightPrefixTracker::new(16);
+        let ns = CacheNamespaceKey::default_for_model("qwen3-8b");
+        tracker.register_leader(1, ns.clone(), shared.clone(), 0);
+        assert_eq!(tracker.leader_state(1), Some(&SharedPrefixState::Reserved));
+        tracker.attach_follower(2, 1, 512, 0);
+        assert!(tracker.tick_and_release_expired(2, 128).is_empty()); // stalled=1
+        assert!(tracker.tick_and_release_expired(2, 128).is_empty()); // stalled=2
+        assert_eq!(tracker.tick_and_release_expired(2, 128), vec![2]); // stalled=3 > 2 -> expired!
+
+        // Test `on_step_failed` transitions Computing leader -> Failed { LeaderErrored }
+        let mut sched_err = make_sched(SchedulerConfig::default(), 256);
+        let (se, mut re) = make_sub("err-leader", shared.clone(), AgentMetadata::default());
+        let (se_f, mut re_f) = make_sub("err-follower", shared, AgentMetadata::default());
+        sched_err.admit(se);
+        sched_err.admit(se_f);
+        let pe = sched_err.prepare_step().unwrap();
+        let err_sid = pe.batch.sequences[0].seq_id;
+        let removed = sched_err.on_step_failed(&pe, "simulated CUDA failure");
+        assert_eq!(removed, vec![err_sid]);
+        assert_eq!(
+            sched_err.coalescing_state(err_sid),
+            Some(&SharedPrefixState::Failed {
+                reason: PrefixFailureReason::LeaderErrored
+            })
+        );
+        assert!(matches!(
+            re.try_recv(),
+            Ok(TokenEvent::Error(RequestError::ExecutionFailed(_)))
+        ));
+        // Follower promoted cleanly instead of dying silently
+        let _p_promoted = sched_err.prepare_step().unwrap();
+        assert!(re_f.try_recv().is_err());
+    }
+
+    #[test]
+    fn stress_c32_c64_c128_burst_coalescing_zero_redundant_prefill() {
+        for concurrency in [32usize, 64, 128] {
+            let mut cfg = SchedulerConfig {
+                block_size_tokens: 16,
+                max_batch_size: 256,
+                max_prefill_tokens_per_step: 512,
+                chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+                ..Default::default()
+            };
+            cfg.coalesce.min_shared_tokens = 128;
+            cfg.coalesce.max_wait_steps = 8;
+
+            let total_blocks = 2048;
+            let mut sched = make_sched(cfg, total_blocks);
+            let exec = SimulatedGpuExecutor::new(
+                ModelPreset::Qwen3_0_6B,
+                GpuProfile::H100_80GB,
+                SimulationTimingMode::ZeroDelay,
+                total_blocks,
+                16,
+                true,
+            );
+
+            // Real Qwen3 BPE-style 3-token header + 1536 shared prefix + 28-token suffix.
+            let mut shared = vec![151_644u32, 872, 198];
+            shared.extend(100..1633); // 1536 tokens = 96 blocks
+            assert_eq!(shared.len(), 1536);
+
+            for i in 0..concurrency {
+                let mut toks = shared.clone();
+                toks.extend((5000 + i as u32 * 32)..(5000 + i as u32 * 32 + 28));
+                let (sub, _) = make_sub(&format!("c{concurrency}-{i}"), toks, AgentMetadata::default());
+                sched.admit(sub);
+            }
+
+            while let Some(prep) = sched.prepare_step() {
+                let out = exec.execute_step(&prep.batch).unwrap();
+                let _ = sched.commit_step(&prep, out);
+            }
+
+            let snap = sched.metrics.snapshot();
+            assert_eq!(snap.requests_completed, concurrency as u64);
+            assert_eq!(snap.coalesced_requests_total, (concurrency - 1) as u64);
+            assert_eq!(snap.prefix_cache_hits, (concurrency - 1) as u64);
+            assert_eq!(snap.coalesce_failed_attempts_total, 0);
+            assert_eq!(snap.redundant_prefill_tokens_total, 0);
+            assert_eq!(
+                snap.coalesced_tokens_avoided_total,
+                ((concurrency - 1) * 1536) as u64
+            );
+            assert_eq!(
+                snap.prompt_tokens_total,
+                snap.prefill_tokens_computed_total + snap.prefix_cached_tokens_reused
+            );
+            // Evict all retained leaves and verify zero block leaks
+            let _ = sched.radix.evict_blocks(total_blocks, &mut sched.pool);
+            assert_eq!(sched.pool.free_blocks(), total_blocks);
+        }
+    }
+
+    #[test]
+    fn multi_failover_leader_cancellation_chain_preserves_coalescing() {
+        let cfg = SchedulerConfig {
+            block_size_tokens: 16,
+            max_prefill_tokens_per_step: 128,
+            chunked_prefill_policy: ChunkedPrefillPolicy::SequentialFixed(128),
+            ..Default::default()
+        };
+        let mut sched = make_sched(cfg, 1024);
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_0_6B,
+            GpuProfile::H100_80GB,
+            SimulationTimingMode::ZeroDelay,
+            1024,
+            16,
+            true,
+        );
+
+        let mut shared = vec![151_644u32, 872, 198];
+        shared.extend(10..522); // 515 tokens -> 512 aligned
+        let mut cancels = Vec::new();
+        for i in 0..5 {
+            let mut toks = shared.clone();
+            toks.extend(vec![900 + i as u32; 24]);
+            let (sub, _) = make_sub(
+                &format!("chain-{i}"),
+                toks,
+                AgentMetadata {
+                    priority: Some(10 - i),
+                    ..Default::default()
+                },
+            );
+            cancels.push(Arc::clone(&sub.cancel_flag));
+            sched.admit(sub);
+        }
+
+        // Step 1: Leader 0 runs chunk 0; followers 1..4 attach. Cancel Leader 0.
+        let p1 = sched.prepare_step().unwrap();
+        let l0 = p1.batch.sequences[0].seq_id;
+        let o1 = exec.execute_step(&p1.batch).unwrap();
+        sched.commit_step(&p1, o1);
+        cancels[0].store(true, Ordering::Release);
+
+        // Step 2: Leader 1 promoted & runs chunk 0. Cancel Leader 1 too!
+        let p2 = sched.prepare_step().unwrap();
+        assert_eq!(
+            sched.coalescing_state(l0),
+            Some(&SharedPrefixState::Failed {
+                reason: PrefixFailureReason::LeaderCancelled
+            })
+        );
+        let l1 = p2.batch.sequences[0].seq_id;
+        assert_ne!(l1, l0);
+        let o2 = exec.execute_step(&p2.batch).unwrap();
+        sched.commit_step(&p2, o2);
+        cancels[1].store(true, Ordering::Release);
+
+        while let Some(prep) = sched.prepare_step() {
+            let out = exec.execute_step(&prep.batch).unwrap();
+            let _ = sched.commit_step(&prep, out);
+        }
+
+        let snap = sched.metrics.snapshot();
+        assert_eq!(snap.coalesce_leader_failovers_total, 2);
+        assert_eq!(snap.requests_cancelled, 2);
+        assert_eq!(snap.requests_completed, 3);
+        assert_eq!(snap.prefix_cache_hits, 2);
+        assert_eq!(snap.prefix_cached_tokens_reused, 2 * 512);
+        let _ = sched.radix.evict_blocks(1024, &mut sched.pool);
+        assert_eq!(sched.pool.free_blocks(), 1024);
+    }
+
+    #[test]
+    fn tight_kv_memory_pressure_eviction_and_preemption_stress() {
+        let mut cfg = SchedulerConfig {
+            block_size_tokens: 16,
+            max_batch_size: 16,
+            max_prefill_tokens_per_step: 512,
+            kv_high_watermark: 0.75,
+            ..Default::default()
+        };
+        cfg.coalesce.min_shared_tokens = 128;
+
+        // Only 64 total blocks (`1024` tokens total KV pool) while running 12 bursts of ~280 tokens
+        // (18 blocks each = 216 peak blocks if un-evicted), forcing continuous eviction & preemption.
+        let total_blocks = 64;
+        let mut sched = make_sched(cfg, total_blocks);
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_0_6B,
+            GpuProfile::H100_80GB,
+            SimulationTimingMode::ZeroDelay,
+            total_blocks,
+            16,
+            true,
+        );
+
+        let mut shared = vec![151_644u32, 872, 198];
+        shared.extend(100..353); // 256 tokens = 16 blocks shared prefix
+        for wave in 0..3 {
+            for i in 0..4 {
+                let mut toks = shared.clone();
+                toks.extend((7000 + (wave * 10 + i) * 32)..(7000 + (wave * 10 + i) * 32 + 24));
+                let (sub, _) = make_sub(&format!("tight-{wave}-{i}"), toks, AgentMetadata::default());
+                sched.admit(sub);
+            }
+            for _ in 0..10 {
+                if let Some(prep) = sched.prepare_step() {
+                    let out = exec.execute_step(&prep.batch).unwrap();
+                    let _ = sched.commit_step(&prep, out);
+                }
+            }
+        }
+        while let Some(prep) = sched.prepare_step() {
+            let out = exec.execute_step(&prep.batch).unwrap();
+            let _ = sched.commit_step(&prep, out);
+        }
+
+        let snap = sched.metrics.snapshot();
+        assert_eq!(snap.requests_completed, 12);
+        let _ = sched.radix.evict_blocks(total_blocks, &mut sched.pool);
+        assert_eq!(sched.pool.free_blocks(), total_blocks);
     }
 }

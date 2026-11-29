@@ -218,6 +218,10 @@ fn run_engine_loop(
                     }
                     Err(e) => {
                         tracing::error!("executor step failed: {e}");
+                        let failed = scheduler.on_step_failed(&prepared, &e.to_string());
+                        for seq_id in failed {
+                            executor.release_sequence(seq_id);
+                        }
                     }
                 }
                 *pool_stats_snapshot.lock() = scheduler.pool_stats();
@@ -276,12 +280,21 @@ fn run_engine_loop(
                 drain_queue(&queue, scheduler);
                 match result_rx.try_recv() {
                     Ok(res) => {
-                        if let Ok(output) = res {
-                            let finished = scheduler.commit_step(&prepared, output);
-                            for seq_id in finished {
-                                executor.release_sequence(seq_id);
+                        match res {
+                            Ok(output) => {
+                                let finished = scheduler.commit_step(&prepared, output);
+                                for seq_id in finished {
+                                    executor.release_sequence(seq_id);
+                                }
+                                sync_session_snapshots(scheduler, &dag_lookup);
                             }
-                            sync_session_snapshots(scheduler, &dag_lookup);
+                            Err(e) => {
+                                tracing::error!("executor step failed in overlap worker: {e}");
+                                let failed = scheduler.on_step_failed(&prepared, &e.to_string());
+                                for seq_id in failed {
+                                    executor.release_sequence(seq_id);
+                                }
+                            }
                         }
                         break;
                     }
@@ -289,12 +302,22 @@ fn run_engine_loop(
                         if queue.is_empty() {
                             match result_rx.recv_timeout(Duration::from_micros(50)) {
                                 Ok(res) => {
-                                    if let Ok(output) = res {
-                                        let finished = scheduler.commit_step(&prepared, output);
-                                        for seq_id in finished {
-                                            executor.release_sequence(seq_id);
+                                    match res {
+                                        Ok(output) => {
+                                            let finished = scheduler.commit_step(&prepared, output);
+                                            for seq_id in finished {
+                                                executor.release_sequence(seq_id);
+                                            }
+                                            sync_session_snapshots(scheduler, &dag_lookup);
                                         }
-                                        sync_session_snapshots(scheduler, &dag_lookup);
+                                        Err(e) => {
+                                            tracing::error!("executor step failed in overlap worker: {e}");
+                                            let failed =
+                                                scheduler.on_step_failed(&prepared, &e.to_string());
+                                            for seq_id in failed {
+                                                executor.release_sequence(seq_id);
+                                            }
+                                        }
                                     }
                                     break;
                                 }
@@ -416,5 +439,69 @@ mod tests {
         let stats = child_stats.unwrap();
         assert_eq!(stats.generated_tokens, 3);
         assert_eq!(stats.prefix_hit_tokens, 8);
+    }
+
+    #[tokio::test]
+    async fn overlap_execution_followers_wait_for_gpu_commit_visibility() {
+        let cfg = SchedulerConfig {
+            block_size_tokens: 16,
+            max_prefill_tokens_per_step: 512,
+            enable_overlap_scheduling: true,
+            use_lockfree_queue: false,
+            ..Default::default()
+        };
+        let pool = BlockPool::new(BlockConfig::qwen3_0_6b(2048, 16), 0.92);
+        // CalibratedLatency injects realistic async GPU worker delay so overlap draining runs concurrently.
+        let exec: Arc<dyn ModelExecutor> = Arc::new(SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_0_6B,
+            GpuProfile::H100_80GB,
+            SimulationTimingMode::CalibratedLatency,
+            2048,
+            16,
+            true,
+        ));
+        let metrics = Arc::new(MetricsRegistry::default());
+        let engine = InferenceEngine::start(cfg, pool, exec, Arc::clone(&metrics));
+
+        let mut shared = vec![151_644u32, 872, 198];
+        shared.extend(100..617); // 520 tokens -> 512 aligned
+        let mut handles = Vec::new();
+        for i in 0..8 {
+            let mut toks = shared.clone();
+            toks.extend((3000 + i * 32)..(3000 + i * 32 + 24));
+            let h = engine
+                .submit(InferenceRequest {
+                    request_id: format!("ov-{i}"),
+                    prompt_tokens: toks,
+                    sampling: SamplingParams {
+                        max_tokens: 4,
+                        ..Default::default()
+                    },
+                    eos_token_id: 151_645,
+                    agent: AgentMetadata::default(),
+                })
+                .unwrap();
+            handles.push(h);
+        }
+
+        let mut hit_counts = Vec::new();
+        for mut h in handles {
+            while let Some(ev) = h.rx.recv().await {
+                if let TokenEvent::Finished { stats, .. } = ev {
+                    hit_counts.push(stats.prefix_hit_tokens);
+                    break;
+                }
+            }
+        }
+        engine.shutdown();
+
+        let snap = metrics.snapshot();
+        assert_eq!(snap.requests_completed, 8);
+        assert_eq!(snap.coalesced_requests_total, 7);
+        assert_eq!(snap.prefix_cache_hits, 7);
+        assert_eq!(snap.coalesced_tokens_avoided_total, 7 * 512);
+        assert_eq!(snap.coalesce_failed_attempts_total, 0);
+        assert_eq!(snap.redundant_prefill_tokens_total, 0);
+        assert_eq!(hit_counts.iter().filter(|&&t| t == 512).count(), 7);
     }
 }

@@ -1,7 +1,33 @@
-use inference_cache::CacheNamespaceKey;
+use inference_cache::{CacheNamespaceKey, RadixNodeHandle};
 use rustc_hash::FxHashMap;
 
 use crate::config::CoalesceConfig;
+
+/// Reason an in-flight shared-prefix leader aborted or lost residency before satisfying followers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrefixFailureReason {
+    LeaderCancelled,
+    LeaderPreempted,
+    LeaderErrored,
+}
+
+/// Explicit lifecycle states for an in-flight shared-prefix computation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharedPrefixState {
+    Reserved,
+    Computing {
+        computed_tokens: usize,
+        target_tokens: usize,
+    },
+    Ready {
+        ready_tokens: usize,
+        radix_handle: Option<RadixNodeHandle>,
+    },
+    Failed {
+        reason: PrefixFailureReason,
+    },
+    Evicted,
+}
 
 #[derive(Debug, Clone)]
 pub struct InFlightLeader {
@@ -9,8 +35,10 @@ pub struct InFlightLeader {
     pub namespace: CacheNamespaceKey,
     pub prompt_tokens: Vec<u32>,
     pub computed_tokens: usize,
+    pub last_observed_computed: usize,
     pub max_checkpoint_tokens: usize,
     pub follower_seq_ids: Vec<u64>,
+    pub state: SharedPrefixState,
 }
 
 #[derive(Debug, Clone)]
@@ -19,12 +47,13 @@ pub struct CoalescedFollowerMeta {
     pub leader_seq_id: u64,
     pub shared_tokens: usize,
     pub waited_steps: usize,
+    pub stalled_steps: usize,
     pub priority_score: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoalesceDecision {
-    /// Attach follower to `leader_seq_id` until `shared_tokens` is checkpointed into RadixCache.
+    /// Attach follower to `leader_seq_id` until `shared_tokens` is committed into RadixCache.
     Coalesce {
         leader_seq_id: u64,
         shared_tokens: usize,
@@ -33,11 +62,13 @@ pub enum CoalesceDecision {
     RunIndependent { bypassed_due_to_deadline: bool },
 }
 
-/// Tracks active prefill leaders and waiting followers within strict `CacheNamespaceKey` boundaries.
+/// Tracks active prefill leaders, explicit prefix lifecycle transitions, and waiting followers
+/// within strict `CacheNamespaceKey` boundaries.
 pub struct InFlightPrefixTracker {
     block_size: usize,
     leaders: FxHashMap<u64, InFlightLeader>,
     followers: FxHashMap<u64, CoalescedFollowerMeta>,
+    terminal_states: FxHashMap<u64, SharedPrefixState>,
 }
 
 impl InFlightPrefixTracker {
@@ -46,11 +77,19 @@ impl InFlightPrefixTracker {
             block_size: block_size.max(1),
             leaders: FxHashMap::default(),
             followers: FxHashMap::default(),
+            terminal_states: FxHashMap::default(),
         }
     }
 
     pub fn is_empty(&self) -> bool {
         self.leaders.is_empty() && self.followers.is_empty()
+    }
+
+    pub fn leader_state(&self, seq_id: u64) -> Option<&SharedPrefixState> {
+        self.leaders
+            .get(&seq_id)
+            .map(|l| &l.state)
+            .or_else(|| self.terminal_states.get(&seq_id))
     }
 
     pub fn follower_count_for_leader(&self, leader_seq_id: u64) -> usize {
@@ -66,6 +105,7 @@ impl InFlightPrefixTracker {
         prompt_tokens: Vec<u32>,
         computed_tokens: usize,
     ) {
+        self.terminal_states.remove(&seq_id);
         self.leaders.insert(
             seq_id,
             InFlightLeader {
@@ -73,16 +113,38 @@ impl InFlightPrefixTracker {
                 namespace,
                 prompt_tokens,
                 computed_tokens,
+                last_observed_computed: computed_tokens,
                 max_checkpoint_tokens: 0,
                 follower_seq_ids: Vec::new(),
+                state: SharedPrefixState::Reserved,
             },
         );
     }
 
-    pub fn update_leader_progress(&mut self, seq_id: u64, computed_tokens: usize) {
+    /// Transitions an admitted or continuing leader into `SharedPrefixState::Computing`.
+    pub fn mark_leader_computing(&mut self, seq_id: u64, target_tokens: usize) {
         if let Some(l) = self.leaders.get_mut(&seq_id) {
-            l.computed_tokens = computed_tokens;
+            l.state = SharedPrefixState::Computing {
+                computed_tokens: l.computed_tokens,
+                target_tokens,
+            };
         }
+    }
+
+    /// Records `SharedPrefixState::Evicted` if a follower wakes up from `Ready` after eviction.
+    pub fn mark_evicted(&mut self, leader_seq_id: u64) {
+        if let Some(l) = self.leaders.get_mut(&leader_seq_id) {
+            l.state = SharedPrefixState::Evicted;
+        } else {
+            self.record_terminal(leader_seq_id, SharedPrefixState::Evicted);
+        }
+    }
+
+    fn record_terminal(&mut self, seq_id: u64, state: SharedPrefixState) {
+        if self.terminal_states.len() >= 1024 {
+            self.terminal_states.clear();
+        }
+        self.terminal_states.insert(seq_id, state);
     }
 
     /// Evaluates whether a waiting request should coalesce onto an active leader in the same
@@ -107,6 +169,12 @@ impl InFlightPrefixTracker {
         let mut best: Option<(u64, usize, usize)> = None; // (leader_seq_id, shared_aligned, leader_rem)
         for leader in self.leaders.values() {
             if &leader.namespace != ns {
+                continue;
+            }
+            if matches!(
+                leader.state,
+                SharedPrefixState::Failed { .. } | SharedPrefixState::Evicted
+            ) {
                 continue;
             }
             let lcp = common_prefix_len(&leader.prompt_tokens, tokens);
@@ -144,9 +212,6 @@ impl InFlightPrefixTracker {
             };
         }
 
-        // Dynamic cost-benefit gate: co-arriving bursts always benefit because waiting avoids
-        // queueing behind N*shared_tokens, whereas late arrivals only coalesce if leader has
-        // already computed enough or remaining work is below `benefit_ratio * shared_tokens`.
         let max_beneficial_rem = ((shared_tokens as f64) * cfg.benefit_ratio) as usize;
         if !is_burst_coarrival && leader_rem > max_beneficial_rem {
             return CoalesceDecision::RunIndependent {
@@ -154,8 +219,6 @@ impl InFlightPrefixTracker {
             };
         }
 
-        // Deadline slack guard: if the request has a tight SLA (< ~2ms per step * wait + suffix),
-        // let it run independently rather than risking a deadline miss waiting on the leader.
         if let Some(slack_ms) = deadline_slack_ms {
             let suffix_tokens = tokens.len().saturating_sub(shared_tokens);
             let est_total_steps = est_wait_steps + suffix_tokens.div_ceil(effective_budget) + 2;
@@ -190,26 +253,51 @@ impl InFlightPrefixTracker {
                     leader_seq_id,
                     shared_tokens,
                     waited_steps: 0,
+                    stalled_steps: 0,
                     priority_score,
                 },
             );
         }
     }
 
-    /// Checks whether `leader_seq_id` reached `shared_tokens` for any attached followers.
-    /// Returns `(checkpoint_tokens_to_insert, released_follower_seq_ids)`.
-    pub fn collect_satisfied_followers(&mut self, leader_seq_id: u64) -> (usize, Vec<u64>) {
+    /// Returns the largest `shared_tokens` boundary newly reached after GPU execution finishes at
+    /// `next_computed`, so the scheduler can insert those committed KV blocks into `RadixCache`
+    /// before releasing satisfied followers.
+    pub fn pending_checkpoint_tokens(&self, leader_seq_id: u64, next_computed: usize) -> usize {
+        let Some(leader) = self.leaders.get(&leader_seq_id) else {
+            return 0;
+        };
+        let mut max_satisfied = 0usize;
+        for &fid in &leader.follower_seq_ids {
+            if let Some(fmeta) = self.followers.get(&fid) {
+                if next_computed >= fmeta.shared_tokens {
+                    max_satisfied = max_satisfied.max(fmeta.shared_tokens);
+                }
+            }
+        }
+        max_satisfied
+    }
+
+    /// Commits post-execution leader progress and transitions satisfied prefix checkpoints to
+    /// `SharedPrefixState::Ready`, releasing only followers whose `shared_tokens <= next_computed`.
+    pub fn commit_leader_progress(
+        &mut self,
+        leader_seq_id: u64,
+        computed_tokens: usize,
+        radix_handle: Option<RadixNodeHandle>,
+    ) -> (usize, Vec<u64>) {
         let Some(leader) = self.leaders.get_mut(&leader_seq_id) else {
             return (0, Vec::new());
         };
-        let computed = leader.computed_tokens;
+        leader.computed_tokens = computed_tokens;
+
         let mut max_satisfied = 0usize;
         let mut released = Vec::new();
         let mut remaining = Vec::with_capacity(leader.follower_seq_ids.len());
 
         for &fid in &leader.follower_seq_ids {
             if let Some(fmeta) = self.followers.get(&fid) {
-                if computed >= fmeta.shared_tokens {
+                if computed_tokens >= fmeta.shared_tokens {
                     max_satisfied = max_satisfied.max(fmeta.shared_tokens);
                     released.push(fid);
                 } else {
@@ -219,18 +307,50 @@ impl InFlightPrefixTracker {
         }
 
         leader.follower_seq_ids = remaining;
+        if !released.is_empty()
+            || (leader.max_checkpoint_tokens > 0 && computed_tokens >= leader.max_checkpoint_tokens)
+        {
+            leader.state = SharedPrefixState::Ready {
+                ready_tokens: computed_tokens,
+                radix_handle,
+            };
+        }
         for &fid in &released {
             self.followers.remove(&fid);
         }
         (max_satisfied, released)
     }
 
-    /// Advances step wait counters and returns any followers that exceeded `max_wait_steps`.
-    pub fn tick_and_release_expired(&mut self, max_wait_steps: usize) -> Vec<u64> {
+    /// Progress-aware starvation guard: counts `stalled_steps` only when the leader fails to make
+    /// forward prefill progress between steps, while bounding total wait against multi-chunk bursts.
+    pub fn tick_and_release_expired(
+        &mut self,
+        max_stalled_steps: usize,
+        min_chunk_tokens: usize,
+    ) -> Vec<u64> {
+        let min_chunk = min_chunk_tokens.max(64);
+        let mut leader_progressed: FxHashMap<u64, bool> = FxHashMap::default();
+        for leader in self.leaders.values_mut() {
+            let progressed = leader.computed_tokens > leader.last_observed_computed;
+            leader.last_observed_computed = leader.computed_tokens;
+            leader_progressed.insert(leader.seq_id, progressed);
+        }
+
         let mut expired = Vec::new();
         for fmeta in self.followers.values_mut() {
             fmeta.waited_steps += 1;
-            if fmeta.waited_steps > max_wait_steps {
+            let progressed = leader_progressed
+                .get(&fmeta.leader_seq_id)
+                .copied()
+                .unwrap_or(false);
+            if progressed {
+                fmeta.stalled_steps = 0;
+            } else {
+                fmeta.stalled_steps += 1;
+            }
+            let progress_cap =
+                max_stalled_steps.max(fmeta.shared_tokens.div_ceil(min_chunk).saturating_add(4));
+            if fmeta.stalled_steps > max_stalled_steps || fmeta.waited_steps > progress_cap {
                 expired.push(fmeta.seq_id);
             }
         }
@@ -248,19 +368,25 @@ impl InFlightPrefixTracker {
         }
     }
 
-    /// Handles leader completion, cancellation, or preemption.
-    /// If unfulfilled followers remain, promotes the highest-priority follower to become
-    /// the new leader and returns `(Some(promoted_seq_id), all_released_or_rebound)`.
-    /// Returns `(promoted_leader_opt, followers_to_wake_immediately)`.
-    pub fn on_leader_removed(&mut self, leader_seq_id: u64) -> (Option<u64>, Vec<u64>) {
+    /// Transitions a removed leader into `SharedPrefixState::Failed { reason }` and promotes
+    /// the highest-priority remaining follower to take over the shared prefix cleanly.
+    pub fn on_leader_removed(
+        &mut self,
+        leader_seq_id: u64,
+        reason: Option<PrefixFailureReason>,
+    ) -> (Option<u64>, Vec<u64>) {
         let Some(old_leader) = self.leaders.remove(&leader_seq_id) else {
             return (None, Vec::new());
         };
+        if let Some(r) = reason {
+            self.record_terminal(leader_seq_id, SharedPrefixState::Failed { reason: r });
+        } else {
+            self.record_terminal(leader_seq_id, old_leader.state);
+        }
         if old_leader.follower_seq_ids.is_empty() {
             return (None, Vec::new());
         }
 
-        // Elect highest-priority remaining follower as the new leader.
         let mut best_fid: Option<u64> = None;
         let mut best_prio = i64::MIN;
         for &fid in &old_leader.follower_seq_ids {
@@ -277,22 +403,20 @@ impl InFlightPrefixTracker {
         };
         self.followers.remove(&new_leader_id);
 
-        // Rebind remaining followers to `new_leader_id` if possible; otherwise wake all.
         let mut reattached = Vec::new();
         for &fid in &old_leader.follower_seq_ids {
             if fid != new_leader_id {
                 if let Some(meta) = self.followers.get_mut(&fid) {
                     meta.leader_seq_id = new_leader_id;
+                    meta.stalled_steps = 0;
                     reattached.push(fid);
                 }
             }
         }
-        // Only wake `new_leader_id` immediately into `waiting_ready`; remaining followers stay
-        // attached if `reattached` is registered by caller, or woken if caller passes empty.
         (Some(new_leader_id), reattached)
     }
 
-    /// Registers a promoted follower as the new `InFlightLeader` with its reattached peers.
+    /// Registers a promoted follower as the new `InFlightLeader` in `SharedPrefixState::Reserved`.
     pub fn register_promoted_leader(
         &mut self,
         new_leader_id: u64,
@@ -306,6 +430,7 @@ impl InFlightPrefixTracker {
             .filter_map(|fid| self.followers.get(fid).map(|f| f.shared_tokens))
             .max()
             .unwrap_or(0);
+        self.terminal_states.remove(&new_leader_id);
         self.leaders.insert(
             new_leader_id,
             InFlightLeader {
@@ -313,8 +438,10 @@ impl InFlightPrefixTracker {
                 namespace,
                 prompt_tokens,
                 computed_tokens,
+                last_observed_computed: computed_tokens,
                 max_checkpoint_tokens: max_cp,
                 follower_seq_ids: reattached_followers,
+                state: SharedPrefixState::Reserved,
             },
         );
     }

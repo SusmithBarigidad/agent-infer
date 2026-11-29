@@ -489,6 +489,9 @@ def summarize_burst(
             "coalesced_tokens_avoided_total",
             "coalesced_tokens_saved_total",
             "coalesce_failed_attempts_total",
+            "coalesce_leader_failovers_total",
+            "kv_evictions_total",
+            "preemptions_total",
             "requests_completed",
         ):
             telemetry_delta[k] = am.get(k, 0) - bm.get(k, 0)
