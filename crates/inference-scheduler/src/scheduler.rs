@@ -214,7 +214,12 @@ impl ContinuousBatchScheduler {
 
     /// Ensures at least `needed_blocks` free blocks by evicting unpinned radix leaves first,
     /// then preempting lowest-priority running sequences if memory remains tight.
-    fn ensure_free_blocks(&mut self, needed_blocks: usize, protected_running_idx: Option<usize>) -> bool {
+    /// Updates `protected_running_idx` in-place if an earlier element of `self.running` is removed.
+    fn ensure_free_blocks(
+        &mut self,
+        needed_blocks: usize,
+        mut protected_running_idx: Option<&mut usize>,
+    ) -> bool {
         if self.pool.free_blocks() >= needed_blocks {
             return true;
         }
@@ -233,11 +238,12 @@ impl ContinuousBatchScheduler {
         // Preempt lowest-priority running sequence (recompute policy) if still short on blocks.
         let now_ms = self.now_ms();
         while self.pool.free_blocks() < needed_blocks {
+            let protected_snapshot = protected_running_idx.as_deref().copied();
             let victim_idx = self
                 .running
                 .iter()
                 .enumerate()
-                .filter(|(idx, _)| Some(*idx) != protected_running_idx)
+                .filter(|(idx, _)| Some(*idx) != protected_snapshot)
                 .min_by_key(|(_, s)| {
                     if self.cfg.enable_agent_critical_path && s.req.agent.has_dag_constraints() {
                         self.dag.effective_priority(&s.req.request_id, now_ms)
@@ -252,6 +258,11 @@ impl ContinuousBatchScheduler {
                 break;
             };
             let mut victim = self.running.remove(v_idx);
+            if let Some(p_idx) = protected_running_idx.as_deref_mut() {
+                if v_idx < *p_idx {
+                    *p_idx -= 1;
+                }
+            }
             if let Some(h) = victim.radix_handle.take() {
                 self.radix.unpin_branch(h);
             }
@@ -353,7 +364,7 @@ impl ContinuousBatchScheduler {
             let needed_blocks = target_tokens
                 .div_ceil(self.cfg.block_size_tokens)
                 .saturating_sub(current_blocks);
-            if needed_blocks > 0 && !self.ensure_free_blocks(needed_blocks, Some(r_idx)) {
+            if needed_blocks > 0 && !self.ensure_free_blocks(needed_blocks, Some(&mut r_idx)) {
                 r_idx += 1;
                 continue;
             }
@@ -588,6 +599,8 @@ impl ContinuousBatchScheduler {
                 continue;
             };
 
+            let is_final_prefill =
+                scheduled_input.is_prefill_chunk && scheduled_input.is_final_prefill_chunk;
             self.running[idx].computed_tokens =
                 scheduled_input.position_offset + scheduled_input.token_ids.len();
 
@@ -679,8 +692,10 @@ impl ContinuousBatchScheduler {
                     self.metrics.requests_completed.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
-            } else if self.cfg.enable_radix_cache
-                && scheduled_input.is_final_prefill_chunk
+            }
+
+            if self.cfg.enable_radix_cache
+                && is_final_prefill
                 && self.running[idx].needs_radix_insert
             {
                 let bonus = if self.cfg.enable_predictive_retention

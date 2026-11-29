@@ -57,10 +57,11 @@ pub async fn run_ablation_suite() -> Vec<AblationRow> {
         });
     }
 
-    // 3. Agent Critical-Path Prioritization (CodingAgentDiscovery)
+    // 3. Agent Critical-Path Prioritization under saturated batch capacity (CodingAgentDiscovery)
     for (label, enabled) in [("fifo", false), ("critical_path", true)] {
         let cfg = SchedulerConfig {
             enable_agent_critical_path: enabled,
+            max_batch_size: 4,
             ..Default::default()
         };
         let r = run_in_process_workload(
@@ -71,7 +72,7 @@ pub async fn run_ablation_suite() -> Vec<AblationRow> {
         )
         .await;
         rows.push(AblationRow {
-            experiment: "agent_critical_path".into(),
+            experiment: "agent_critical_path_c4".into(),
             variant: label.into(),
             report: r,
         });
