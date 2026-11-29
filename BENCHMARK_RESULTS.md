@@ -209,3 +209,30 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 - **CPU Scheduling Overhead Confirmed Negligible on Real Hardware**: Across all 261 HTTP requests (`795` steps), `agent-infer` live `scheduler_step_us` stayed at **43 µs P50** (`11–49 µs` per workload), `< 0.15%` of GPU forward-pass time.
 - **Batched Kernel Bottleneck**: `PagedCandleQwen3Executor` iterates sequentially per sequence over `slice_set` and `index_select` + `matmul`, causing `agent-infer` decode TPOT to scale linearly with concurrency (`13x–14x` slower than `vLLM` FlashAttention-2 and `SGLang` FlashInfer + CUDA graphs at `C=64` on `8B`, `49x–75x` on `0.6B`).
 - **Real Chat-Template BPE `RadixCache` Root Bug**: Real Qwen3 BPE `<|im_start|>user\n` is 3 tokens (`[151644, 872, 198]`, `< block_size=16`), so [radix.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-cache/src/radix.rs#L279-L304) (`children` keyed by `tokens[0]`) exited on `common_aligned == 0`, causing `prefix_cache_hits = 0` on BPE bursts while `vLLM` hit `65.8%` (`124,352 / 189,024`) and `SGLang` hit `61.0%` (`115,316 / 189,034`). Keying child edges by `block_size` hash fixes this for real tokenizers.
+
+---
+
+## 9. Phase 1 & Phase 2 Physical NVIDIA A40 Validation (`EXP-11` & `EXP-12`)
+
+> **Follow-Up Validation (`$0.5894` spend on RunPod A40 `o5t01w3ymywmu5`)**: Evaluated Phase 1 (`9ea498f` — collision-safe block-keyed `RadixCache`, `split_node` pin fix, honest 6-way telemetry) and Phase 2 (`494a6d8` + `42da11f` — explicit `SharedPrefixState` lifecycle, multi-chunk coalescing, tight-KV eviction/preemption safety) against `EXP-10`, `vLLM 0.34.0`, and `SGLang 0.5.9`. Full tables in [EXP-11](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-11_radix_fix_and_honest_telemetry.md) and [EXP-12](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-12_leader_follower_lifecycle.md).
+
+### 9A. Before vs. After Physical BPE Prefix Reuse & Telemetry (`EXP-10` -> `EXP-11` -> `EXP-12`, `Qwen3-8B` `BF16`)
+
+| Workload / Run | `EXP-10` Wall / TTFT P50/P99 / Redundant | `EXP-11` (`9ea498f`) Wall / TTFT P50/P99 / Redundant | `EXP-12` (`494a6d8`) Wall / TTFT P50/P99 / Redundant | Speedup (`EXP-10 -> 11/12`) |
+|---|---|---|---|---|
+| `shared_prefix_burst_c16` | 16,957.5 ms / 5,225.4 / 9,545.3 ms / `22,800` | 9,989.3 ms / **939.8 / 941.1 ms** / **`0`** | **9,822.9 ms** / 945.4 / 948.3 ms / **`0`** | Wall **-42.1%**, TTFT P99 **10.1x** |
+| `parallel_subagents_c16` | 14,885.3 ms / 3,124.8 / 5,576.0 ms / `14,656` | **10,061.9 ms** / **620.0 / 622.1 ms** / **`0`** | 10,802.7 ms / 633.8 / 636.1 ms / **`0`** | Wall **-32.4%**, TTFT P99 **8.96x** *(beats SGLang `929.9 ms`)* |
+| `shared_prefix_burst_c32` | 33,236.4 ms / 10,947.7 / 22,534.4 ms / `47,136` | **19,575.5 ms** / 1,409.6 / 1,416.0 ms / **`0`** | 20,333.2 ms / **1,365.8 / 1,372.2 ms** / **`0`** | Wall **-41.1%**, TTFT P99 **16.4x** |
+| `parallel_subagents_c32` | 28,701.7 ms / 6,625.0 / 12,364.1 ms / `30,272` | 22,089.7 ms / 981.9 / 986.4 ms / **`0`** | **20,302.3 ms** / **981.8 / 986.5 ms** / **`0`** | Wall **-29.3%**, TTFT P99 **12.5x** |
+| `sequential_agent_dag` | 11,876.0 ms / 1,206.6 / 2,541.1 ms / `12,704` | 8,359.7 ms / 220.1 / **294.5 ms** / **`0`** | **7,993.3 ms** / **218.2** / 297.6 ms / **`0`** | Wall **-32.7%**, TTFT P99 **8.63x** |
+| **Aggregate (`Qwen3-8B` full)** | `0` reused / `121,544` redundant | **`129,840`** reused / **`0`** redundant (`sched P50 = 30 µs`) | **`129,840`** reused / **`0`** redundant (`sched P50 = 31 µs`) | **68.7% prefill eliminated** |
+| **Aggregate (`Qwen3-0.6B` full)** | `0` reused | **`129,856`** reused / **`0`** redundant (`sched P50 = 29 µs`) | **`129,856`** reused / **`0`** redundant (`sched P50 = 24 µs`) | **68.7% prefill eliminated** |
+
+### 9B. Multi-Chunk Coalescing (`--max-prefill-tokens 512`) & Tight-KV Pressure (`--kv-blocks 512`, `EXP-12`)
+
+- **Coalescing ON vs. OFF under `--max-prefill-tokens 512` (`Qwen3-8B`, 3-chunk 1,520-token prefill)**:
+  - **Coalesce OFF**: `4,944` redundant prefill tokens (`1,520` / `960` / `1,504` / `960`), `coalesced_requests_total = 0`, burst TTFT P50/P99 = `1,274.4 / 1,971.5 ms` (`c16`) and `1,645.5 / 3,580.8 ms` (`c32`).
+  - **Coalesce ON**: **`92` coalesced followers**, **`114,816` avoided tokens**, **`0` failed attempts**, **`0` redundant prefill tokens**, cutting burst TTFT P50/P99 to **`908.2 / 909.7 ms`** (`c16`, **2.17x P99**) and **`1,001.8 / 1,738.8 ms`** (`c32`, **2.06x P99**).
+- **Tight KV Pressure (`--kv-blocks 512 --max-prefill-tokens 512`)**:
+  - Completed `100%` of requests across all 6 workloads under **`1,343` physical KV evictions** and **`6` preemptions** with **`99` coalesced requests**, **`121,648` avoided tokens**, **`0` failed coalescing attempts**, and **`0` leaked pins**.
+- **Unchanged Remaining GPU Kernel Gap**: On decode-heavy batched workloads (`cold_c64`, `shared_prefix_burst_c32`), `PagedCandleQwen3Executor`'s per-sequence CUDA loop still collapses **4.9x** from `C=32` (`291.4 ms` TPOT) to `C=64` (`1,437.5 ms` TPOT), trailing `vLLM` (`75.1 ms`) and `SGLang` (`66.6 ms`) by `10x–19x` — confirming batched CUDA/FlashInfer kernel execution as the decisive target for **Phase 3**.

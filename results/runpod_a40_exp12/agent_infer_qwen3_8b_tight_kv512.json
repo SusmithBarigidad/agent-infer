@@ -1,0 +1,507 @@
+{
+  "engine": "agent-infer",
+  "url": "http://127.0.0.1:8080",
+  "model": "Qwen/Qwen3-8B",
+  "suite": "workloads",
+  "timestamp_utc": "2026-11-29T22:56:00Z",
+  "workloads": {
+    "shared_prefix_burst_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 10250.95,
+      "rps": 1.56,
+      "total_output_chunks": 512,
+      "output_chunks_per_s": 49.95,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 900.509,
+        "ci95": 0.543,
+        "p50": 900.691,
+        "p95": 901.824,
+        "p99": 902.005
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 288.156,
+        "ci95": 2.076,
+        "p50": 289.49,
+        "p95": 289.527,
+        "p99": 289.548
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 10037.373,
+        "ci95": 62.765,
+        "p50": 10082.046,
+        "p95": 10155.777,
+        "p99": 10247.208
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 19,
+        "gpu_util_mean_pct": 95.89,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 17348.3,
+        "vram_used_peak_mib": 17355.0,
+        "power_mean_w": 228.3
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 24774,
+        "prefill_tokens_computed_total": 1974,
+        "redundant_prefill_tokens_total": 0,
+        "generated_tokens_total": 528,
+        "potential_reusable_tokens_total": 22800,
+        "prefix_cache_hits": 15,
+        "prefix_cache_misses": 1,
+        "prefix_cached_tokens_reused": 22800,
+        "coalesced_requests_total": 15,
+        "coalesced_tokens_avoided_total": 22800,
+        "coalesced_tokens_saved_total": 22800,
+        "coalesce_failed_attempts_total": 0,
+        "coalesce_leader_failovers_total": 0,
+        "kv_evictions_total": 0,
+        "preemptions_total": 0,
+        "requests_completed": 16,
+        "scheduler_step_us": {
+          "count": 47,
+          "max_us": 437,
+          "mean_us": 71.93617021276597,
+          "min_us": 7,
+          "p50_us": 54,
+          "p95_us": 278,
+          "p99_us": 437
+        },
+        "kv_pool_after": {
+          "bytes_total": 1207959552,
+          "bytes_used": 342097920,
+          "free_blocks": 367,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 512,
+          "used_blocks": 145,
+          "utilization": 0.283203125
+        }
+      },
+      "sample_outputs": [
+        "The function `schedule_step` is redundantly defined multiple times with identical implementations, which can be consolidated into a single definition to improve code clarity and maintainability.",
+        "The function `schedule_step` is duplicated multiple times, which can be improved by refactoring it into a single implementation to avoid redundancy and enhance maintainability.",
+        "The function `schedule_step` is duplicated multiple times, which can be improved by refactoring it into a single implementation to avoid redundancy and enhance maintainability."
+      ]
+    },
+    "parallel_subagents_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 10501.34,
+      "rps": 1.52,
+      "total_output_chunks": 766,
+      "output_chunks_per_s": 72.94,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 605.835,
+        "ci95": 42.076,
+        "p50": 626.168,
+        "p95": 628.054,
+        "p99": 628.433
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 210.732,
+        "ci95": 1.09,
+        "p50": 209.994,
+        "p95": 214.566,
+        "p99": 217.3
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 10483.329,
+        "ci95": 25.619,
+        "p50": 10495.783,
+        "p95": 10498.026,
+        "p99": 10498.247
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 20,
+        "gpu_util_mean_pct": 94.5,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 17355.0,
+        "vram_used_peak_mib": 17355.0,
+        "power_mean_w": 225.6
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 16092,
+        "prefill_tokens_computed_total": 1436,
+        "redundant_prefill_tokens_total": 0,
+        "generated_tokens_total": 768,
+        "potential_reusable_tokens_total": 14656,
+        "prefix_cache_hits": 16,
+        "prefix_cache_misses": 0,
+        "prefix_cached_tokens_reused": 14656,
+        "coalesced_requests_total": 15,
+        "coalesced_tokens_avoided_total": 14640,
+        "coalesced_tokens_saved_total": 14640,
+        "coalesce_failed_attempts_total": 0,
+        "coalesce_leader_failovers_total": 0,
+        "kv_evictions_total": 0,
+        "preemptions_total": 0,
+        "requests_completed": 16,
+        "scheduler_step_us": {
+          "count": 97,
+          "max_us": 616,
+          "mean_us": 70.15463917525773,
+          "min_us": 7,
+          "p50_us": 51,
+          "p95_us": 278,
+          "p99_us": 616
+        },
+        "kv_pool_after": {
+          "bytes_total": 1207959552,
+          "bytes_used": 634650624,
+          "free_blocks": 243,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 512,
+          "used_blocks": 269,
+          "utilization": 0.525390625
+        }
+      },
+      "sample_outputs": [
+        "The provided code shows **multiple duplicate** `schedule_step` functions with identical implementations. This is likely a **code duplication issue**, which is a common source of bugs and maintenance problems.\n\n### \u2705 Concise Inspection of the Error Path:\n\n",
+        "The error path in the provided code is **not visible** because the `schedule_step` function is **empty** \u2014 it only creates a `Batch` with a capacity but does not perform any meaningful logic.\n\n### Concise Error Path Summary",
+        "The provided code shows **15 duplicate** implementations of the same function `schedule_step`, all with identical bodies and comments. This is a **code duplication issue**, which is a **code smell** and likely indicates a **refactoring opportunity"
+      ]
+    },
+    "shared_prefix_burst_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 20603.27,
+      "rps": 1.55,
+      "total_output_chunks": 1078,
+      "output_chunks_per_s": 52.32,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 1271.355,
+        "ci95": 127.799,
+        "p50": 990.574,
+        "p95": 1674.183,
+        "p99": 1674.616
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 548.361,
+        "ci95": 12.627,
+        "p50": 563.667,
+        "p95": 567.296,
+        "p99": 567.319
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 19447.612,
+        "ci95": 195.568,
+        "p50": 19426.581,
+        "p95": 20431.425,
+        "p99": 20594.306
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 39,
+        "gpu_util_mean_pct": 92.46,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 17355.0,
+        "vram_used_peak_mib": 17355.0,
+        "power_mean_w": 230.2
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 49558,
+        "prefill_tokens_computed_total": 2422,
+        "redundant_prefill_tokens_total": 0,
+        "generated_tokens_total": 1110,
+        "potential_reusable_tokens_total": 47136,
+        "prefix_cache_hits": 32,
+        "prefix_cache_misses": 0,
+        "prefix_cached_tokens_reused": 47136,
+        "coalesced_requests_total": 31,
+        "coalesced_tokens_avoided_total": 47120,
+        "coalesced_tokens_saved_total": 47120,
+        "coalesce_failed_attempts_total": 0,
+        "coalesce_leader_failovers_total": 0,
+        "kv_evictions_total": 0,
+        "preemptions_total": 0,
+        "requests_completed": 32,
+        "scheduler_step_us": {
+          "count": 145,
+          "max_us": 2171,
+          "mean_us": 104.75172413793103,
+          "min_us": 7,
+          "p50_us": 54,
+          "p95_us": 361,
+          "p99_us": 914
+        },
+        "kv_pool_after": {
+          "bytes_total": 1207959552,
+          "bytes_used": 1097072640,
+          "free_blocks": 47,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 512,
+          "used_blocks": 465,
+          "utilization": 0.908203125
+        }
+      },
+      "sample_outputs": [
+        "The function `schedule_step` is currently redundant and repetitive, as it is defined multiple times with identical implementations; it should be refactored into a single, well-defined function to improve code maintainability and reduce duplication.",
+        "The function `schedule_step` is duplicated multiple times, which can be improved by refactoring it into a single implementation to avoid redundancy and enhance maintainability.",
+        "The function `schedule_step` is duplicated multiple times with identical implementations, which can be refactored into a single function to reduce redundancy and improve maintainability."
+      ]
+    },
+    "parallel_subagents_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 20954.74,
+      "rps": 1.53,
+      "total_output_chunks": 1526,
+      "output_chunks_per_s": 72.82,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 2445.674,
+        "ci95": 622.249,
+        "p50": 2003.069,
+        "p95": 5584.069,
+        "p99": 6000.236
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 356.949,
+        "ci95": 6.259,
+        "p50": 363.421,
+        "p95": 378.993,
+        "p99": 380.734
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 19114.964,
+        "ci95": 544.809,
+        "p50": 19503.0,
+        "p95": 20901.485,
+        "p99": 20951.987
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 39,
+        "gpu_util_mean_pct": 87.77,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 17355.0,
+        "vram_used_peak_mib": 17355.0,
+        "power_mean_w": 218.5
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 32204,
+        "prefill_tokens_computed_total": 1932,
+        "redundant_prefill_tokens_total": 0,
+        "generated_tokens_total": 1536,
+        "potential_reusable_tokens_total": 30272,
+        "prefix_cache_hits": 32,
+        "prefix_cache_misses": 0,
+        "prefix_cached_tokens_reused": 30272,
+        "coalesced_requests_total": 31,
+        "coalesced_tokens_avoided_total": 30256,
+        "coalesced_tokens_saved_total": 30256,
+        "coalesce_failed_attempts_total": 0,
+        "coalesce_leader_failovers_total": 0,
+        "kv_evictions_total": 161,
+        "preemptions_total": 0,
+        "requests_completed": 32,
+        "scheduler_step_us": {
+          "count": 218,
+          "max_us": 2171,
+          "mean_us": 117.23853211009175,
+          "min_us": 7,
+          "p50_us": 73,
+          "p95_us": 329,
+          "p99_us": 616
+        },
+        "kv_pool_after": {
+          "bytes_total": 1207959552,
+          "bytes_used": 1160773632,
+          "free_blocks": 20,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 512,
+          "used_blocks": 492,
+          "utilization": 0.9609375
+        }
+      },
+      "sample_outputs": [
+        "The provided code shows **multiple duplicate** `schedule_step` functions with identical implementations. This is likely a **code duplication issue**, possibly due to a **copy-paste error** or **incorrect code generation**.\n\n### \u2705 Concise",
+        "The error path in the provided code is **not visible** because the function `schedule_step` is **empty** \u2014 it only creates a `Batch` with a capacity but does not perform any actual logic or processing.\n\n### Concise Error",
+        "The provided code shows **15 duplicate implementations** of the same function `schedule_step`, all with identical bodies and comments. This is a **code duplication issue**, which is a common anti-pattern in Rust (and other languages) that leads"
+      ]
+    },
+    "sequential_agent_dag": {
+      "requests": 14,
+      "ok": 14,
+      "wall_ms": 8753.87,
+      "rps": 1.6,
+      "total_output_chunks": 392,
+      "output_chunks_per_s": 44.78,
+      "ttft_ms": {
+        "count": 14,
+        "mean": 339.225,
+        "ci95": 113.245,
+        "p50": 296.69,
+        "p95": 582.243,
+        "p99": 702.214
+      },
+      "tpot_ms": {
+        "count": 14,
+        "mean": 88.857,
+        "ci95": 15.677,
+        "p50": 100.535,
+        "p95": 115.624,
+        "p99": 115.63
+      },
+      "e2e_ms": {
+        "count": 14,
+        "mean": 2739.695,
+        "ci95": 471.135,
+        "p50": 3122.229,
+        "p95": 3616.625,
+        "p99": 3698.938
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 17,
+        "gpu_util_mean_pct": 96.82,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 17355.0,
+        "vram_used_peak_mib": 17355.0,
+        "power_mean_w": 246.9
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 14099,
+        "prefill_tokens_computed_total": 2355,
+        "redundant_prefill_tokens_total": 960,
+        "generated_tokens_total": 401,
+        "potential_reusable_tokens_total": 11744,
+        "prefix_cache_hits": 14,
+        "prefix_cache_misses": 0,
+        "prefix_cached_tokens_reused": 11744,
+        "coalesced_requests_total": 7,
+        "coalesced_tokens_avoided_total": 6832,
+        "coalesced_tokens_saved_total": 6832,
+        "coalesce_failed_attempts_total": 0,
+        "coalesce_leader_failovers_total": 0,
+        "kv_evictions_total": 184,
+        "preemptions_total": 0,
+        "requests_completed": 14,
+        "scheduler_step_us": {
+          "count": 351,
+          "max_us": 2171,
+          "mean_us": 84.19658119658119,
+          "min_us": 2,
+          "p50_us": 53,
+          "p95_us": 284,
+          "p99_us": 490
+        },
+        "kv_pool_after": {
+          "bytes_total": 1207959552,
+          "bytes_used": 1115947008,
+          "free_blocks": 39,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 512,
+          "used_blocks": 473,
+          "utilization": 0.923828125
+        }
+      },
+      "sample_outputs": [
+        "- **Duplicate Function Definitions**: The `schedule_step` function is defined **14 times** with identical code, indicating a likely copy-paste error or a",
+        "The provided code contains multiple duplicate implementations of the `schedule_step` function, all of which are identical and do not perform any actual logic\u2014only calling `Batch",
+        "The provided code contains multiple duplicate implementations of the `schedule_step` function, all of which are identical and do not perform any actual logic\u2014only calling `Batch"
+      ]
+    },
+    "mixed_prefill_decode": {
+      "requests": 24,
+      "ok": 24,
+      "wall_ms": 10879.09,
+      "rps": 2.21,
+      "total_output_chunks": 502,
+      "output_chunks_per_s": 46.14,
+      "ttft_ms": {
+        "count": 24,
+        "mean": 2038.571,
+        "ci95": 1067.66,
+        "p50": 715.005,
+        "p95": 7608.904,
+        "p99": 9021.243
+      },
+      "tpot_ms": {
+        "count": 24,
+        "mean": 239.42,
+        "ci95": 20.183,
+        "p50": 259.279,
+        "p95": 260.891,
+        "p99": 274.973
+      },
+      "e2e_ms": {
+        "count": 24,
+        "mean": 6922.277,
+        "ci95": 833.197,
+        "p50": 5859.017,
+        "p95": 10561.258,
+        "p99": 10877.738
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 21,
+        "gpu_util_mean_pct": 90.14,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 17355.0,
+        "vram_used_peak_mib": 17355.0,
+        "power_mean_w": 259.8
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 13100,
+        "prefill_tokens_computed_total": 18074,
+        "redundant_prefill_tokens_total": 5328,
+        "generated_tokens_total": 518,
+        "potential_reusable_tokens_total": 3520,
+        "prefix_cache_hits": 30,
+        "prefix_cache_misses": 0,
+        "prefix_cached_tokens_reused": 3520,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_avoided_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "coalesce_failed_attempts_total": 0,
+        "coalesce_leader_failovers_total": 0,
+        "kv_evictions_total": 998,
+        "preemptions_total": 6,
+        "requests_completed": 24,
+        "scheduler_step_us": {
+          "count": 414,
+          "max_us": 2171,
+          "mean_us": 80.1521739130435,
+          "min_us": 2,
+          "p50_us": 52,
+          "p95_us": 271,
+          "p99_us": 437
+        },
+        "kv_pool_after": {
+          "bytes_total": 1207959552,
+          "bytes_used": 1134821376,
+          "free_blocks": 31,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 512,
+          "used_blocks": 481,
+          "utilization": 0.939453125
+        }
+      },
+      "sample_outputs": [
+        "- The provided code contains multiple duplicate `schedule_step` functions with identical implementations, suggesting a possible code duplication or template repetition",
+        "- The provided code contains multiple duplicate `schedule_step` functions with identical implementations, suggesting a possible code duplication or template repetition",
+        "- The provided code contains- The- The provided code contains multiple duplicate `schedule_step` functions with identical implementations, suggesting"
+      ]
+    }
+  }
+}

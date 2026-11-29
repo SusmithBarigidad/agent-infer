@@ -1,0 +1,25 @@
+   Compiling inference-scheduler v0.1.0 (/workspace/agent-infer/crates/inference-scheduler)
+    Finished `release` profile [optimized] target(s) in 8.13s
+     Running unittests src/lib.rs (/tmp/target/release/build/inference-scheduler/cdcadf01708a3b80/out/inference_scheduler-cdcadf01708a3b80)
+
+running 11 tests
+test scheduler::coalescing_tests::multi_failover_leader_cancellation_chain_preserves_coalescing ... ok
+test scheduler::coalescing_tests::leader_cancellation_mid_prefill_promotes_follower_cleanly ... ok
+test scheduler::coalescing_tests::burst_coalescing_eliminates_redundant_prefill_tokens ... ok
+test engine::tests::engine_executes_agent_dag_and_standard_requests ... ok
+test scheduler::coalescing_tests::explicit_prefix_lifecycle_transitions_and_stall_expiry ... ok
+test scheduler::coalescing_tests::honest_telemetry_tracks_physical_vs_avoided_vs_failed_coalescing ... ok
+test scheduler::coalescing_tests::tight_deadline_follower_bypasses_coalescing ... ok
+test scheduler::coalescing_tests::tight_kv_memory_pressure_eviction_and_preemption_stress ... ok
+test scheduler::coalescing_tests::tenant_isolation_blocks_cross_tenant_coalescing ... ok
+test scheduler::coalescing_tests::stress_c32_c64_c128_burst_coalescing_zero_redundant_prefill ... ok
+test engine::tests::overlap_execution_followers_wait_for_gpu_commit_visibility ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests inference_scheduler
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

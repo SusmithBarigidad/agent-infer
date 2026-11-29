@@ -1,0 +1,891 @@
+============================================================
+PHASE 1 (EXP-11) @ 9ea498f
+============================================================
+Note: switching to '9ea498f'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+HEAD is now at 9ea498f fix(cache,scheduler): collision-safe block-keyed RadixCache, split pin-leak fix, and honest 6-way telemetry (Phase 1)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded adler2 v2.0.1
+  Downloaded cfg-if v1.0.5
+  Downloaded errno v0.3.15
+  Downloaded aho-corasick v1.1.5
+  Downloaded autocfg v1.5.1
+  Downloaded bit-set v0.8.0
+  Downloaded bit-vec v0.8.0
+  Downloaded bytemuck v1.25.2
+  Downloaded byteorder v1.5.0
+  Downloaded castaway v0.2.4
+  Downloaded constant_time_eq v0.6.2
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded darling_macro v0.20.11
+  Downloaded dary_heap v0.3.9
+  Downloaded derive_builder v0.20.2
+  Downloaded derive_builder_macro v0.20.2
+  Downloaded dyn-stack-macros v0.1.3
+  Downloaded either v1.19.0
+  Downloaded equivalent v1.0.3
+  Downloaded fnv v1.0.7
+  Downloaded gemm-c32 v0.19.0
+  Downloaded gemm-f16 v0.19.0
+  Downloaded gemm-f32 v0.19.0
+  Downloaded gemm-f64 v0.19.0
+  Downloaded ident_case v1.0.1
+  Downloaded itoa v1.0.19
+  Downloaded macro_rules_attribute v0.2.3
+  Downloaded macro_rules_attribute-proc_macro v0.2.3
+  Downloaded monostate v0.1.18
+  Downloaded monostate-impl v0.1.18
+  Downloaded num_cpus v1.17.0
+  Downloaded pin-project-lite v0.2.18
+  Downloaded pulp-wasm-simd-flag v0.1.1
+  Downloaded ahash v0.8.15
+  Downloaded base64 v0.22.1
+  Downloaded bitflags v2.13.2
+  Downloaded bytemuck_derive v1.12.1
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded crossbeam-queue v0.3.14
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded darling v0.20.11
+  Downloaded derive_builder_core v0.20.2
+  Downloaded fastrand v2.5.0
+  Downloaded float8 v0.7.0
+  Downloaded foldhash v0.2.0
+  Downloaded gemm v0.19.0
+  Downloaded gemm-c64 v0.19.0
+  Downloaded lazy_static v1.5.1
+  Downloaded lock_api v0.4.14
+  Downloaded matchers v0.2.0
+  Downloaded nu-ansi-term v0.50.3
+  Downloaded num-complex v0.4.6
+  Downloaded once_cell v1.21.4
+  Downloaded paste v1.0.15
+  Downloaded pastey v0.2.3
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded rand_chacha v0.9.0
+  Downloaded allocator-api2 v0.2.22
+  Downloaded base64 v0.13.1
+  Downloaded compact_str v0.9.1
+  Downloaded crossbeam-channel v0.5.17
+  Downloaded dyn-stack v0.13.2
+  Downloaded gemm-common v0.19.0
+  Downloaded getrandom v0.3.4
+  Downloaded half v2.7.1
+  Downloaded memmap2 v0.9.12
+  Downloaded parking_lot v0.12.5
+  Downloaded parking_lot_core v0.9.12
+  Downloaded quote v1.0.47
+  Downloaded rand_core v0.9.5
+  Downloaded reborrow v0.5.5
+  Downloaded bytes v1.12.2
+  Downloaded crc32fast v1.5.6
+  Downloaded log v0.4.35
+  Downloaded num-traits v0.2.19
+  Downloaded proc-macro2 v1.0.107
+  Downloaded candle-nn v0.11.1
+  Downloaded daachorse v3.0.3
+  Downloaded darling_core v0.20.11
+  Downloaded flate2 v1.1.11
+  Downloaded getrandom v0.4.3
+  Downloaded miniz_oxide v0.9.1
+  Downloaded indexmap v2.14.2
+  Downloaded memchr v2.8.3
+  Downloaded minimal-lexical v0.2.1
+  Downloaded mio v1.2.5
+  Downloaded nom v7.1.3
+  Downloaded rand v0.9.5
+  Downloaded fancy-regex v0.17.0
+  Downloaded nom v8.0.0
+  Downloaded esaxx-rs v0.1.10
+  Downloaded hashbrown v0.16.1
+  Downloaded hashbrown v0.17.2
+  Downloaded libm v0.2.16
+  Downloaded pulp v0.22.3
+  Downloaded itertools v0.14.0
+  Downloaded fancy-regex v0.19.2
+  Downloaded rand_distr v0.5.1
+  Downloaded hdrhistogram v7.6.0
+  Downloaded raw-cpuid v11.6.0
+  Downloaded candle-core v0.11.1
+  Downloaded rayon v1.12.0
+  Downloaded candle-transformers v0.11.1
+  Downloaded regex v1.13.2
+  Downloaded libc v0.2.191
+  Downloaded rayon-core v1.13.0
+  Downloaded rayon-cond v0.4.0
+  Downloaded tokio-macros v2.7.2
+  Downloaded scopeguard v1.2.0
+  Downloaded rustc-hash v2.1.3
+  Downloaded serde_plain v1.0.2
+  Downloaded version_check v0.9.5
+  Downloaded seq-macro v0.3.6
+  Downloaded zerofrom-derive v0.1.8
+  Downloaded zeroize_derive v1.5.0
+  Downloaded stable_deref_trait v1.2.1
+  Downloaded thread_local v1.1.10
+  Downloaded yoke-derive v0.8.4
+  Downloaded zerofrom v0.1.8
+  Downloaded thiserror-impl v2.0.21
+  Downloaded signal-hook-registry v1.4.8
+  Downloaded simd-adler32 v0.3.10
+  Downloaded static_assertions v1.1.0
+  Downloaded rustversion v1.0.23
+  Downloaded tracing-log v0.2.0
+  Downloaded zeroize v1.9.2
+  Downloaded zmij v1.0.23
+  Downloaded strsim v0.11.1
+  Downloaded thiserror v2.0.21
+  Downloaded tracing-serde v0.2.0
+  Downloaded synstructure v0.14.0
+  Downloaded tracing-attributes v0.1.31
+  Downloaded unicode-ident v1.0.27
+  Downloaded smallvec v1.16.6
+  Downloaded safetensors v0.8.0
+  Downloaded serde_core v1.0.229
+  Downloaded sharded-slab v0.1.7
+  Downloaded tempfile v3.27.0
+  Downloaded tracing-core v0.1.36
+  Downloaded yoke v0.8.4
+  Downloaded ryu v1.0.23
+  Downloaded socket2 v0.6.5
+  Downloaded serde_derive v1.0.229
+  Downloaded unicode_categories v0.1.1
+  Downloaded unicode-normalization-alignments v0.1.12
+  Downloaded serde v1.0.229
+  Downloaded unicode-segmentation v1.13.3
+  Downloaded typed-path v0.13.0
+  Downloaded zerocopy-derive v0.8.66
+  Downloaded serde_json v1.0.154
+  Downloaded tokenizers v0.23.2
+  Downloaded zlib-rs v0.6.9
+  Downloaded tracing-subscriber v0.3.23
+  Downloaded zip v9.9.0
+  Downloaded zerocopy v0.8.66
+  Downloaded regex-syntax v0.8.12
+  Downloaded syn v2.0.119
+  Downloaded syn v3.0.10
+  Downloaded rustix v1.1.6
+  Downloaded tracing v0.1.44
+  Downloaded spm_precompiled v0.1.4
+  Downloaded regex-automata v0.4.19
+  Downloaded tokio v1.54.1
+  Downloaded linux-raw-sys v0.12.1
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.229
+   Compiling crossbeam-utils v0.8.23
+   Compiling serde v1.0.229
+   Compiling libm v0.2.16
+   Compiling zerocopy v0.8.66
+   Compiling once_cell v1.21.4
+   Compiling autocfg v1.5.1
+   Compiling memchr v2.8.3
+   Compiling getrandom v0.3.4
+   Compiling num-traits v0.2.19
+   Compiling version_check v0.9.5
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling crossbeam-epoch v0.9.21
+   Compiling crossbeam-deque v0.8.8
+   Compiling bitflags v2.13.2
+   Compiling rand_core v0.9.5
+   Compiling rayon-core v1.13.0
+   Compiling either v1.19.0
+   Compiling paste v1.0.15
+   Compiling smallvec v1.16.6
+   Compiling pulp v0.22.3
+   Compiling parking_lot_core v0.9.12
+   Compiling rustversion v1.0.23
+   Compiling raw-cpuid v11.6.0
+   Compiling aho-corasick v1.1.5
+   Compiling rayon v1.12.0
+   Compiling reborrow v0.5.5
+   Compiling thiserror v2.0.21
+   Compiling regex-syntax v0.8.12
+   Compiling pulp-wasm-simd-flag v0.1.1
+   Compiling dyn-stack-macros v0.1.3
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling getrandom v0.4.3
+   Compiling fnv v1.0.7
+   Compiling seq-macro v0.3.6
+   Compiling strsim v0.11.1
+   Compiling regex-automata v0.4.19
+   Compiling ident_case v1.0.1
+   Compiling zmij v1.0.23
+   Compiling darling_core v0.20.11
+   Compiling parking_lot v0.12.5
+   Compiling serde_json v1.0.154
+   Compiling itoa v1.0.19
+   Compiling serde_derive v1.0.229
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling zerocopy-derive v0.8.66
+   Compiling bytemuck v1.25.2
+   Compiling num-complex v0.4.6
+   Compiling dyn-stack v0.13.2
+   Compiling crc32fast v1.5.6
+   Compiling darling_macro v0.20.11
+   Compiling darling v0.20.11
+   Compiling synstructure v0.14.0
+   Compiling equivalent v1.0.3
+   Compiling log v0.4.35
+   Compiling rustix v1.1.6
+   Compiling bit-vec v0.8.0
+   Compiling derive_builder_core v0.20.2
+   Compiling bit-set v0.8.0
+   Compiling constant_time_eq v0.6.2
+   Compiling ahash v0.8.15
+   Compiling tracing-core v0.1.36
+   Compiling esaxx-rs v0.1.10
+   Compiling linux-raw-sys v0.12.1
+   Compiling minimal-lexical v0.2.1
+   Compiling nom v7.1.3
+   Compiling derive_builder_macro v0.20.2
+   Compiling zerofrom-derive v0.1.8
+   Compiling monostate-impl v0.1.18
+   Compiling zeroize_derive v1.5.0
+   Compiling castaway v0.2.4
+   Compiling itertools v0.14.0
+   Compiling pastey v0.2.3
+   Compiling pin-project-lite v0.2.18
+   Compiling ryu v1.0.23
+   Compiling foldhash v0.2.0
+   Compiling fastrand v2.5.0
+   Compiling macro_rules_attribute-proc_macro v0.2.3
+   Compiling unicode-segmentation v1.13.3
+   Compiling byteorder v1.5.0
+   Compiling allocator-api2 v0.2.22
+   Compiling base64 v0.13.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling stable_deref_trait v1.2.1
+   Compiling static_assertions v1.1.0
+   Compiling hashbrown v0.17.2
+   Compiling spm_precompiled v0.1.4
+   Compiling compact_str v0.9.1
+   Compiling rayon-cond v0.4.0
+   Compiling rand_chacha v0.9.0
+   Compiling hashbrown v0.16.1
+   Compiling macro_rules_attribute v0.2.3
+   Compiling tempfile v3.27.0
+   Compiling zerofrom v0.1.8
+   Compiling rand v0.9.5
+   Compiling zeroize v1.9.2
+   Compiling indexmap v2.14.2
+   Compiling monostate v0.1.18
+   Compiling derive_builder v0.20.2
+   Compiling dary_heap v0.3.9
+   Compiling fancy-regex v0.17.0
+   Compiling regex v1.13.2
+   Compiling rand_distr v0.5.1
+   Compiling yoke-derive v0.8.4
+   Compiling tracing-attributes v0.1.31
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling half v2.7.1
+   Compiling unicode_categories v0.1.1
+   Compiling rustc-hash v2.1.3
+   Compiling daachorse v3.0.3
+   Compiling typed-path v0.13.0
+   Compiling gemm-common v0.19.0
+   Compiling tracing v0.1.44
+   Compiling float8 v0.7.0
+   Compiling tokenizers v0.23.2
+   Compiling yoke v0.8.4
+   Compiling gemm-f32 v0.19.0
+   Compiling gemm-f64 v0.19.0
+   Compiling gemm-c32 v0.19.0
+   Compiling gemm-c64 v0.19.0
+   Compiling gemm-f16 v0.19.0
+   Compiling zip v9.9.0
+   Compiling safetensors v0.8.0
+   Compiling gemm v0.19.0
+   Compiling memmap2 v0.9.12
+   Compiling inference-memory v0.1.0 (/workspace/agent-infer/crates/inference-memory)
+   Compiling num_cpus v1.17.0
+   Compiling adler2 v2.0.1
+   Compiling simd-adler32 v0.3.10
+   Compiling miniz_oxide v0.9.1
+   Compiling lazy_static v1.5.1
+   Compiling sharded-slab v0.1.7
+   Compiling tracing-log v0.2.0
+   Compiling tracing-serde v0.2.0
+   Compiling flate2 v1.1.11
+   Compiling serde_plain v1.0.2
+   Compiling fancy-regex v0.19.2
+   Compiling matchers v0.2.0
+   Compiling errno v0.3.15
+   Compiling nom v8.0.0
+   Compiling crossbeam-channel v0.5.17
+   Compiling thread_local v1.1.10
+   Compiling nu-ansi-term v0.50.3
+   Compiling base64 v0.22.1
+   Compiling tracing-subscriber v0.3.23
+   Compiling signal-hook-registry v1.4.8
+   Compiling inference-cache v0.1.0 (/workspace/agent-infer/crates/inference-cache)
+   Compiling tokio-macros v2.7.2
+   Compiling mio v1.2.5
+   Compiling socket2 v0.6.5
+   Compiling bytes v1.12.2
+   Compiling inference-agent v0.1.0 (/workspace/agent-infer/crates/inference-agent)
+   Compiling crossbeam-queue v0.3.14
+   Compiling candle-core v0.11.1
+   Compiling tokio v1.54.1
+   Compiling hdrhistogram v7.6.0
+   Compiling inference-metrics v0.1.0 (/workspace/agent-infer/crates/inference-metrics)
+   Compiling candle-nn v0.11.1
+   Compiling candle-transformers v0.11.1
+   Compiling inference-executor v0.1.0 (/workspace/agent-infer/crates/inference-executor)
+   Compiling inference-scheduler v0.1.0 (/workspace/agent-infer/crates/inference-scheduler)
+    Finished `release` profile [optimized] target(s) in 1m 22s
+     Running unittests src/lib.rs (/tmp/target/release/build/inference-cache/b876375c76dc943a/out/inference_cache-b876375c76dc943a)
+
+running 7 tests
+test paged_table::tests::cow_protects_shared_partial_tail_block ... ok
+test radix::tests::branch_split_and_predictive_retention_eviction ... ok
+test radix::tests::forced_hash_collisions_coexist_match_split_and_evict_safely ... ok
+test radix::tests::qwen3_three_token_chat_header_diverging_within_first_block_does_not_drop_branches ... ok
+test radix::tests::split_node_preserves_handles_and_prevents_pin_leaks ... ok
+test radix::tests::namespace_isolation_prevents_cross_tenant_or_model_sharing ... ok
+test radix::tests::partial_and_complete_blocks_respect_alignment ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/target/release/build/inference-scheduler/cdcadf01708a3b80/out/inference_scheduler-cdcadf01708a3b80)
+
+running 6 tests
+test scheduler::coalescing_tests::burst_coalescing_eliminates_redundant_prefill_tokens ... ok
+test scheduler::coalescing_tests::leader_cancellation_mid_prefill_promotes_follower_cleanly ... ok
+test scheduler::coalescing_tests::tight_deadline_follower_bypasses_coalescing ... ok
+test engine::tests::engine_executes_agent_dag_and_standard_requests ... ok
+test scheduler::coalescing_tests::tenant_isolation_blocks_cross_tenant_coalescing ... ok
+test scheduler::coalescing_tests::honest_telemetry_tracks_physical_vs_avoided_vs_failed_coalescing ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests inference_cache
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests inference_scheduler
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ Downloading crates ...
+  Downloaded block-buffer v0.10.4
+  Downloaded same-file v1.0.6
+  Downloaded crypto-common v0.1.7
+  Downloaded cpufeatures v0.2.17
+  Downloaded anyhow v1.0.105
+  Downloaded fs2 v0.4.3
+  Downloaded digest v0.10.7
+  Downloaded generic-array v0.14.7
+  Downloaded glob v0.3.4
+  Downloaded env_home v0.1.0
+  Downloaded sha2 v0.10.9
+  Downloaded walkdir v2.5.1
+  Downloaded cudaforge v0.1.6
+  Downloaded which v7.0.3
+  Downloaded libloading v0.9.1
+  Downloaded typenum v1.20.1
+  Downloaded candle-kernels v0.11.1
+  Downloaded cudarc v0.19.10
+   Compiling syn v3.0.10
+   Compiling generic-array v0.14.7
+   Compiling crossbeam-utils v0.8.23
+   Compiling typenum v1.20.1
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_core v1.0.229
+   Compiling crossbeam-deque v0.8.8
+   Compiling libc v0.2.191
+   Compiling rustix v1.1.6
+   Compiling zmij v1.0.23
+   Compiling rayon-core v1.13.0
+   Compiling serde_json v1.0.154
+   Compiling anyhow v1.0.105
+   Compiling either v1.19.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling serde v1.0.229
+   Compiling bitflags v2.13.2
+   Compiling thiserror v2.0.21
+   Compiling same-file v1.0.6
+   Compiling env_home v0.1.0
+   Compiling itoa v1.0.19
+   Compiling cpufeatures v0.2.17
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling memchr v2.8.3
+   Compiling cfg-if v1.0.5
+   Compiling digest v0.10.7
+   Compiling rayon v1.12.0
+   Compiling walkdir v2.5.1
+   Compiling sha2 v0.10.9
+   Compiling num_cpus v1.17.0
+   Compiling fs2 v0.4.3
+   Compiling glob v0.3.4
+   Compiling cudarc v0.19.10
+   Compiling libloading v0.9.1
+   Compiling synstructure v0.14.0
+   Compiling log v0.4.35
+   Compiling which v7.0.3
+   Compiling tracing-core v0.1.36
+   Compiling tracing v0.1.44
+   Compiling serde_derive v1.0.229
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling bytemuck v1.25.2
+   Compiling half v2.7.1
+   Compiling num-complex v0.4.6
+   Compiling dyn-stack v0.13.2
+   Compiling pulp v0.22.3
+   Compiling float8 v0.7.0
+   Compiling cudaforge v0.1.6
+   Compiling spm_precompiled v0.1.4
+   Compiling dary_heap v0.3.9
+   Compiling ahash v0.8.15
+   Compiling compact_str v0.9.1
+   Compiling safetensors v0.8.0
+   Compiling serde_plain v1.0.2
+   Compiling inference-memory v0.1.0 (/workspace/agent-infer/crates/inference-memory)
+   Compiling tokenizers v0.23.2
+   Compiling candle-kernels v0.11.1
+   Compiling gemm-common v0.19.0
+   Compiling gemm-f32 v0.19.0
+   Compiling gemm-f64 v0.19.0
+   Compiling gemm-c32 v0.19.0
+   Compiling gemm-c64 v0.19.0
+   Compiling gemm-f16 v0.19.0
+   Compiling gemm v0.19.0
+   Compiling candle-core v0.11.1
+   Compiling candle-nn v0.11.1
+   Compiling candle-transformers v0.11.1
+   Compiling inference-executor v0.1.0 (/workspace/agent-infer/crates/inference-executor)
+    Finished `release` profile [optimized] target(s) in 3m 31s
+     Running unittests src/lib.rs (/tmp/target/release/build/inference-executor/f2b662ef9d8722a9/out/inference_executor-f2b662ef9d8722a9)
+
+running 2 tests
+test paged_candle_qwen3::tests::paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cpu ... ok
+test paged_candle_qwen3::tests::paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cuda ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 10.66s
+
+ Downloading crates ...
+  Downloaded alloca v0.4.0
+  Downloaded lru-slab v0.1.3
+  Downloaded tinystr v0.8.5
+  Downloaded anstyle v1.0.14
+  Downloaded tower-service v0.3.3
+  Downloaded anstyle-parse v1.0.0
+  Downloaded futures-sink v0.3.34
+  Downloaded atomic-waker v1.1.2
+  Downloaded axum-core v0.5.6
+  Downloaded anstream v1.0.0
+  Downloaded cfg_aliases v0.2.2
+  Downloaded chacha20 v0.10.2
+  Downloaded futures-io v0.3.34
+  Downloaded zerovec-derive v0.11.7
+  Downloaded ciborium-io v0.2.2
+  Downloaded anstyle-query v1.1.5
+  Downloaded ciborium-ll v0.2.2
+  Downloaded futures-core v0.3.34
+  Downloaded futures-task v0.3.34
+  Downloaded anes v0.1.6
+  Downloaded axum v0.8.9
+  Downloaded icu_provider v2.4.0
+  Downloaded base64 v0.23.1
+  Downloaded cast v0.3.0
+  Downloaded clap_lex v1.1.2
+  Downloaded zerovec v0.11.9
+  Downloaded clap_builder v4.6.10
+  Downloaded futures-executor v0.3.34
+  Downloaded ciborium v0.2.2
+  Downloaded colorchoice v1.0.5
+  Downloaded form_urlencoded v1.2.3
+  Downloaded rand_pcg v0.10.3
+  Downloaded shlex v2.0.1
+  Downloaded http v1.5.0
+  Downloaded ipnet v2.12.3
+  Downloaded tower-http v0.6.11
+  Downloaded potential_utf v0.1.6
+  Downloaded criterion-plot v0.8.2
+  Downloaded want v0.3.2
+  Downloaded http-body v1.1.0
+  Downloaded plotters-backend v0.3.7
+  Downloaded writeable v0.6.4
+  Downloaded page_size v0.6.0
+  Downloaded getrandom v0.2.17
+  Downloaded url v2.5.9
+  Downloaded zerotrie v0.2.5
+  Downloaded uuid v1.29.3
+  Downloaded webpki-roots v1.0.12
+  Downloaded futures-macro v0.3.34
+  Downloaded heck v0.5.0
+  Downloaded sync_wrapper v1.0.2
+  Downloaded try-lock v0.2.5
+  Downloaded litemap v0.8.3
+  Downloaded serde_urlencoded v0.7.1
+  Downloaded httpdate v1.0.3
+  Downloaded tower-layer v0.3.3
+  Downloaded idna_adapter v1.2.2
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded plotters-svg v0.3.7
+  Downloaded untrusted v0.9.0
+  Downloaded axum-macros v0.5.1
+  Downloaded clap_derive v4.6.9
+  Downloaded cpufeatures v0.3.1
+  Downloaded displaydoc v0.2.7
+  Downloaded find-msvc-tools v0.1.16
+  Downloaded mime v0.3.18
+  Downloaded percent-encoding v2.3.2
+  Downloaded subtle v2.6.1
+  Downloaded utf8_iter v1.1.0
+  Downloaded http-body-util v0.1.5
+  Downloaded httparse v1.10.1
+  Downloaded hyper-rustls v0.27.10
+  Downloaded oorandom v11.1.5
+  Downloaded rand_core v0.10.1
+  Downloaded rustls-pki-types v1.16.0
+  Downloaded serde_path_to_error v0.1.20
+  Downloaded slab v0.4.12
+  Downloaded tokio-rustls v0.26.6
+  Downloaded utf8parse v0.2.2
+  Downloaded futures v0.3.34
+  Downloaded futures-channel v0.3.34
+  Downloaded matchit v0.8.4
+  Downloaded quinn-udp v0.5.16
+  Downloaded tinytemplate v1.2.1
+  Downloaded utf_types v1.0.0
+  Downloaded clap v4.6.10
+  Downloaded criterion v0.8.2
+  Downloaded icu_locale_core v2.4.0
+  Downloaded rustls-webpki v0.103.17
+  Downloaded tinyvec v1.13.3
+  Downloaded tokio-stream v0.1.19
+  Downloaded icu_normalizer_data v2.4.0
+  Downloaded idna v1.1.0
+  Downloaded quinn v0.11.12
+  Downloaded icu_collections v2.4.0
+  Downloaded rand v0.10.4
+  Downloaded tokio-util v0.7.20
+  Downloaded tower v0.5.3
+  Downloaded hyper-util v0.1.21
+  Downloaded icu_properties v2.4.0
+  Downloaded itertools v0.13.0
+  Downloaded plotters v0.3.7
+  Downloaded cc v1.12.0
+  Downloaded icu_properties_data v2.4.0
+  Downloaded reqwest v0.12.28
+  Downloaded futures-util v0.3.34
+  Downloaded hyper v1.13.0
+  Downloaded quinn-proto v0.11.19
+  Downloaded rustls v0.23.46
+  Downloaded icu_normalizer v2.4.0
+  Downloaded ring v0.17.14
+   Compiling serde_core v1.0.229
+   Compiling smallvec v1.16.6
+   Compiling serde_json v1.0.154
+   Compiling futures-core v0.3.34
+   Compiling zerovec-derive v0.11.7
+   Compiling find-msvc-tools v0.1.16
+   Compiling shlex v2.0.1
+   Compiling tracing v0.1.44
+   Compiling displaydoc v0.2.7
+   Compiling cc v1.12.0
+   Compiling futures-sink v0.3.34
+   Compiling parking_lot_core v0.9.12
+   Compiling thiserror v2.0.21
+   Compiling serde v1.0.229
+   Compiling futures-channel v0.3.34
+   Compiling parking_lot v0.12.5
+   Compiling http v1.5.0
+   Compiling futures-macro v0.3.34
+   Compiling tokio v1.54.1
+   Compiling zerovec v0.11.9
+   Compiling futures-task v0.3.34
+   Compiling futures-io v0.3.34
+   Compiling utf_types v1.0.0
+   Compiling litemap v0.8.3
+   Compiling writeable v0.6.4
+   Compiling tinystr v0.8.5
+   Compiling slab v0.4.12
+   Compiling futures-util v0.3.34
+   Compiling icu_locale_core v2.4.0
+   Compiling http-body v1.1.0
+   Compiling potential_utf v0.1.6
+   Compiling utf8_iter v1.1.0
+   Compiling cudaforge v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling percent-encoding v2.3.2
+   Compiling icu_collections v2.4.0
+   Compiling ring v0.17.14
+   Compiling candle-kernels v0.11.1
+   Compiling monostate v0.1.18
+   Compiling icu_provider v2.4.0
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling dary_heap v0.3.9
+   Compiling compact_str v0.9.1
+   Compiling spm_precompiled v0.1.4
+   Compiling ahash v0.8.15
+   Compiling httparse v1.10.1
+   Compiling tower-service v0.3.3
+   Compiling hashbrown v0.16.1
+   Compiling tokenizers v0.23.2
+   Compiling try-lock v0.2.5
+   Compiling icu_properties v2.4.0
+   Compiling cudarc v0.19.10
+   Compiling want v0.3.2
+   Compiling icu_normalizer v2.4.0
+   Compiling safetensors v0.8.0
+   Compiling form_urlencoded v1.2.3
+   Compiling sync_wrapper v1.0.2
+   Compiling rustls-pki-types v1.16.0
+   Compiling getrandom v0.2.17
+   Compiling utf8parse v0.2.2
+   Compiling httpdate v1.0.3
+   Compiling tower-layer v0.3.3
+   Compiling atomic-waker v1.1.2
+   Compiling untrusted v0.9.0
+   Compiling hyper v1.13.0
+   Compiling anstyle-parse v1.0.0
+   Compiling idna_adapter v1.2.2
+   Compiling colorchoice v1.0.5
+   Compiling ipnet v2.12.3
+   Compiling rustls v0.23.46
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstyle v1.0.14
+   Compiling base64 v0.23.1
+   Compiling anstyle-query v1.1.5
+   Compiling anstream v1.0.0
+   Compiling idna v1.1.0
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.21
+   Compiling tracing-serde v0.2.0
+   Compiling serde_plain v1.0.2
+   Compiling inference-memory v0.1.0 (/workspace/agent-infer/crates/inference-memory)
+   Compiling http-body-util v0.1.5
+   Compiling subtle v2.6.1
+   Compiling clap_lex v1.1.2
+   Compiling heck v0.5.0
+   Compiling strsim v0.11.1
+   Compiling clap_derive v4.6.9
+   Compiling clap_builder v4.6.10
+   Compiling tracing-subscriber v0.3.23
+   Compiling url v2.5.9
+   Compiling rustls-webpki v0.103.17
+   Compiling serde_urlencoded v0.7.1
+   Compiling mime v0.3.18
+   Compiling axum-core v0.5.6
+   Compiling clap v4.6.10
+   Compiling inference-metrics v0.1.0 (/workspace/agent-infer/crates/inference-metrics)
+   Compiling tower-http v0.6.11
+   Compiling inference-cache v0.1.0 (/workspace/agent-infer/crates/inference-cache)
+   Compiling inference-agent v0.1.0 (/workspace/agent-infer/crates/inference-agent)
+   Compiling tokio-rustls v0.26.6
+   Compiling webpki-roots v1.0.12
+   Compiling serde_path_to_error v0.1.20
+   Compiling anyhow v1.0.105
+   Compiling axum-macros v0.5.1
+   Compiling matchit v0.8.4
+   Compiling hyper-rustls v0.27.10
+   Compiling inference-tokenizer v0.1.0 (/workspace/agent-infer/crates/inference-tokenizer)
+   Compiling tokio-stream v0.1.19
+   Compiling tokio-util v0.7.20
+   Compiling axum v0.8.9
+   Compiling futures-executor v0.3.34
+   Compiling alloca v0.4.0
+   Compiling uuid v1.29.3
+   Compiling plotters-backend v0.3.7
+   Compiling ciborium-io v0.2.2
+   Compiling ciborium-ll v0.2.2
+   Compiling plotters-svg v0.3.7
+   Compiling futures v0.3.34
+   Compiling reqwest v0.12.28
+   Compiling itertools v0.13.0
+   Compiling same-file v1.0.6
+   Compiling cast v0.3.0
+   Compiling walkdir v2.5.1
+   Compiling plotters v0.3.7
+   Compiling criterion-plot v0.8.2
+   Compiling ciborium v0.2.2
+   Compiling tinytemplate v1.2.1
+   Compiling page_size v0.6.0
+   Compiling oorandom v11.1.5
+   Compiling anes v0.1.6
+   Compiling criterion v0.8.2
+   Compiling candle-core v0.11.1
+   Compiling candle-nn v0.11.1
+   Compiling candle-transformers v0.11.1
+   Compiling inference-executor v0.1.0 (/workspace/agent-infer/crates/inference-executor)
+   Compiling inference-scheduler v0.1.0 (/workspace/agent-infer/crates/inference-scheduler)
+   Compiling inference-server v0.1.0 (/workspace/agent-infer/crates/inference-server)
+   Compiling inference-bench v0.1.0 (/workspace/agent-infer/crates/inference-bench)
+    Finished `release` profile [optimized] target(s) in 3m 36s
+     Running tests/perf_regression.rs (/tmp/target/release/build/inference-bench/629ee36680e1f517/out/perf_regression-629ee36680e1f517)
+
+running 6 tests
+test test_strict_tenant_model_adapter_rope_isolation ... ok
+test test_deterministic_outputs_across_cache_modes ... ok
+test test_perf_regression_warm_prefix_and_scheduler_budget ... ok
+test test_paged_candle_coalesced_prefix_sharing_and_isolation_cuda ... ok
+test test_real_qwen3_bpe_three_token_chat_header_coalescing ... ok
+test test_paged_candle_coalesced_prefix_sharing_and_isolation_cpu ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+
+   Compiling inference-server v0.1.0 (/workspace/agent-infer/crates/inference-server)
+   Compiling inference-bench v0.1.0 (/workspace/agent-infer/crates/inference-bench)
+    Finished `release` profile [optimized] target(s) in 38.85s
+Rust-native agent-aware LLM inference server
+
+Usage: inference-server [OPTIONS]
+
+Options:
+      --host <HOST>
+          [default: 127.0.0.1]
+      --port <PORT>
+          [default: 8080]
+      --backend <BACKEND>
+          [default: simulated] [possible values: simulated, candle, paged-candle]
+      --device <DEVICE>
+          [default: cpu] [possible values: cpu, metal, cuda]
+      --model-preset <MODEL_PRESET>
+          [default: qwen3-0-6b] [possible values: tiny-test, qwen3-0-6b, qwen3-4b, qwen3-8b]
+      --weights-dir <WEIGHTS_DIR>
+          
+      --tokenizer <TOKENIZER>
+          
+      --dtype <DTYPE>
+          
+      --sim-mode <SIM_MODE>
+          [default: zero] [possible values: zero, calibrated]
+      --kv-blocks <KV_BLOCKS>
+          [default: 4096]
+      --overlap
+          
+      --lockfree-queue
+          
+      --disable-radix-cache
+          
+      --disable-coalescing
+          
+      --disable-critical-path
+          
+=== Starting server: preset=qwen3-8b kv=4096 suite=all extra=none ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_8b_full.json
+  correctness                | 5 correctness prompts
+  cold_concurrency_c1        | ok=1/1 | wall=  1429.2 ms | tok/s=  26.6 | TTFT P50/P99=  102.4/  102.4 ms | TPOT P50/P99=  34.9/  34.9 ms | delta={'prompt_tokens_total': 321, 'prefill_tokens_computed_total': 321, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 39, 'potential_reusable_tokens_total': 0, 'prefix_cache_hits': 0, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 0, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 1, 'scheduler_step_us': {'count': 222, 'max_us': 84, 'mean_us': 8.873873873873876, 'min_us': 1, 'p50_us': 6, 'p95_us': 24, 'p99_us': 60}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 96731136, 'free_blocks': 4055, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 41, 'utilization': 0.010009765625}}
+  cold_concurrency_c8        | ok=8/8 | wall=  3363.1 ms | tok/s=  90.4 | TTFT P50/P99=  604.1/  688.6 ms | TPOT P50/P99=  71.8/  83.4 ms | delta={'prompt_tokens_total': 2568, 'prefill_tokens_computed_total': 2440, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 312, 'potential_reusable_tokens_total': 128, 'prefix_cache_hits': 8, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 128, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 8, 'scheduler_step_us': {'count': 263, 'max_us': 182, 'mean_us': 12.494296577946763, 'min_us': 1, 'p50_us': 7, 'p95_us': 36, 'p99_us': 84}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 493092864, 'free_blocks': 3887, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 209, 'utilization': 0.051025390625}}
+  cold_concurrency_c16       | ok=16/16 | wall=  5926.7 ms | tok/s= 102.6 | TTFT P50/P99= 1148.3/ 1380.8 ms | TPOT P50/P99= 125.8/ 147.5 ms | delta={'prompt_tokens_total': 5158, 'prefill_tokens_computed_total': 4918, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 624, 'potential_reusable_tokens_total': 240, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 240, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 305, 'max_us': 322, 'mean_us': 18.685245901639345, 'min_us': 1, 'p50_us': 8, 'p95_us': 60, 'p99_us': 120}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 1288175616, 'free_blocks': 3550, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 546, 'utilization': 0.13330078125}}
+  cold_concurrency_c32       | ok=32/32 | wall= 12887.2 ms | tok/s=  94.4 | TTFT P50/P99= 1727.1/ 3095.0 ms | TPOT P50/P99= 291.6/ 314.2 ms | delta={'prompt_tokens_total': 10326, 'prefill_tokens_computed_total': 9814, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 1248, 'potential_reusable_tokens_total': 512, 'prefix_cache_hits': 32, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 512, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 32, 'scheduler_step_us': {'count': 350, 'max_us': 553, 'mean_us': 31.980000000000004, 'min_us': 1, 'p50_us': 10, 'p95_us': 114, 'p99_us': 313}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2873622528, 'free_blocks': 2878, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 1218, 'utilization': 0.29736328125}}
+  cold_concurrency_c64       | ok=64/64 | wall= 59500.1 ms | tok/s=  40.9 | TTFT P50/P99= 3768.7/ 9730.9 ms | TPOT P50/P99=1469.2/1508.7 ms | delta={'prompt_tokens_total': 20662, 'prefill_tokens_computed_total': 19654, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 2496, 'potential_reusable_tokens_total': 1008, 'prefix_cache_hits': 63, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 1008, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 64, 'scheduler_step_us': {'count': 400, 'max_us': 1030, 'mean_us': 54.209999999999994, 'min_us': 1, 'p50_us': 14, 'p95_us': 203, 'p99_us': 466}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 6046875648, 'free_blocks': 1533, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2563, 'utilization': 0.625732421875}}
+  shared_prefix_burst_c16    | ok=16/16 | wall=  9989.3 ms | tok/s=  50.9 | TTFT P50/P99=  939.8/  941.1 ms | TPOT P50/P99= 285.2/ 289.2 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 1974, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 524, 'potential_reusable_tokens_total': 22800, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 22800, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 434, 'max_us': 1030, 'mean_us': 58.42857142857147, 'min_us': 1, 'p50_us': 19, 'p95_us': 210, 'p99_us': 553}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 6384254976, 'free_blocks': 1390, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2706, 'utilization': 0.66064453125}}
+  parallel_subagents_c16     | ok=16/16 | wall= 10061.9 ms | tok/s=  76.3 | TTFT P50/P99=  620.0/  622.1 ms | TPOT P50/P99= 200.8/ 203.4 ms | delta={'prompt_tokens_total': 16092, 'prefill_tokens_computed_total': 1436, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 768, 'potential_reusable_tokens_total': 14656, 'prefix_cache_hits': 16, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 14656, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 483, 'max_us': 1030, 'mean_us': 59.25051759834366, 'min_us': 1, 'p50_us': 27, 'p95_us': 204, 'p99_us': 566}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 6676807680, 'free_blocks': 1266, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2830, 'utilization': 0.69091796875}}
+  shared_prefix_burst_c32    | ok=32/32 | wall= 19575.5 ms | tok/s=  52.1 | TTFT P50/P99= 1409.6/ 1416.0 ms | TPOT P50/P99= 563.7/ 577.0 ms | delta={'prompt_tokens_total': 49558, 'prefill_tokens_computed_total': 2422, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 1052, 'potential_reusable_tokens_total': 47136, 'prefix_cache_hits': 32, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 47136, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 32, 'scheduler_step_us': {'count': 520, 'max_us': 2739, 'mean_us': 71.07884615384617, 'min_us': 1, 'p50_us': 31, 'p95_us': 254, 'p99_us': 624}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 7132151808, 'free_blocks': 1073, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 3023, 'utilization': 0.738037109375}}
+  parallel_subagents_c32     | ok=32/32 | wall= 22089.7 ms | tok/s=  69.0 | TTFT P50/P99=  981.9/  986.4 ms | TPOT P50/P99= 448.9/ 463.8 ms | delta={'prompt_tokens_total': 32204, 'prefill_tokens_computed_total': 1932, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 1536, 'potential_reusable_tokens_total': 30272, 'prefix_cache_hits': 32, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 30272, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 32, 'scheduler_step_us': {'count': 569, 'max_us': 3569, 'mean_us': 80.87346221441123, 'min_us': 1, 'p50_us': 37, 'p95_us': 254, 'p99_us': 1012}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 7575699456, 'free_blocks': 885, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 3211, 'utilization': 0.783935546875}}
+  sequential_agent_dag       | ok=14/14 | wall=  8359.7 ms | tok/s=  46.0 | TTFT P50/P99=  220.1/  294.5 ms | TPOT P50/P99= 107.4/ 116.6 ms | delta={'prompt_tokens_total': 14097, 'prefill_tokens_computed_total': 1393, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 393, 'potential_reusable_tokens_total': 12704, 'prefix_cache_hits': 14, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 12704, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 696, 'max_us': 3569, 'mean_us': 70.55459770114942, 'min_us': 1, 'p50_us': 28, 'p95_us': 204, 'p99_us': 706}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 7818706944, 'free_blocks': 782, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 3314, 'utilization': 0.80908203125}}
+  mixed_prefill_decode       | ok=24/24 | wall=  9077.1 ms | tok/s=  55.2 | TTFT P50/P99= 1216.3/ 4910.5 ms | TPOT P50/P99= 349.4/ 349.5 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 12716, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 517, 'potential_reusable_tokens_total': 384, 'prefix_cache_hits': 24, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 384, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 61, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 728, 'max_us': 3569, 'mean_us': 71.30357142857146, 'min_us': 1, 'p50_us': 30, 'p95_us': 203, 'p99_us': 624}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 9599975424, 'free_blocks': 27, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 4069, 'utilization': 0.993408203125}}
+=== Starting server: preset=qwen3-8b kv=4096 suite=ablation extra=--disable-coalescing ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_8b_no_coalescing.json
+  shared_prefix_burst_c16    | ok=16/16 | wall= 10331.6 ms | tok/s=  50.1 | TTFT P50/P99=  959.5/  961.4 ms | TPOT P50/P99= 284.8/ 284.8 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 1974, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 534, 'potential_reusable_tokens_total': 22800, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 22800, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 48, 'max_us': 652, 'mean_us': 63.0625, 'min_us': 4, 'p50_us': 39, 'p95_us': 131, 'p99_us': 652}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 342097920, 'free_blocks': 3951, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 145, 'utilization': 0.035400390625}}
+  mixed_prefill_decode       | ok=24/24 | wall=  9075.7 ms | tok/s=  55.9 | TTFT P50/P99= 1219.9/ 5009.4 ms | TPOT P50/P99= 342.6/ 348.2 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 12716, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 523, 'potential_reusable_tokens_total': 384, 'prefix_cache_hits': 24, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 384, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 80, 'max_us': 652, 'mean_us': 62.350000000000016, 'min_us': 4, 'p50_us': 45, 'p95_us': 136, 'p99_us': 652}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2267283456, 'free_blocks': 3135, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 961, 'utilization': 0.234619140625}}
+  sequential_agent_dag       | ok=14/14 | wall=  8228.9 ms | tok/s=  47.6 | TTFT P50/P99=  219.9/  296.9 ms | TPOT P50/P99= 106.5/ 114.0 ms | delta={'prompt_tokens_total': 14104, 'prefill_tokens_computed_total': 1400, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 399, 'potential_reusable_tokens_total': 12704, 'prefix_cache_hits': 14, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 12704, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 203, 'max_us': 652, 'mean_us': 38.09359605911329, 'min_us': 3, 'p50_us': 20, 'p95_us': 108, 'p99_us': 359}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2512650240, 'free_blocks': 3031, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 1065, 'utilization': 0.260009765625}}
+=== Starting server: preset=qwen3-8b kv=4096 suite=ablation extra=--disable-radix-cache ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_8b_no_radix.json
+  shared_prefix_burst_c16    | ok=16/16 | wall= 15634.8 ms | tok/s=  27.6 | TTFT P50/P99= 6232.7/ 9714.7 ms | TPOT P50/P99= 382.7/ 486.7 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 24774, 'redundant_prefill_tokens_total': 22800, 'generated_tokens_total': 448, 'potential_reusable_tokens_total': 0, 'prefix_cache_hits': 0, 'prefix_cache_misses': 16, 'prefix_cached_tokens_reused': 0, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 50, 'max_us': 162, 'mean_us': 70.35999999999997, 'min_us': 5, 'p50_us': 62, 'p95_us': 146, 'p99_us': 162}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 0, 'free_blocks': 4096, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 0, 'utilization': 0.0}}
+  mixed_prefill_decode       | ok=24/24 | wall=  9246.5 ms | tok/s=  55.3 | TTFT P50/P99= 1191.1/ 5259.0 ms | TPOT P50/P99= 341.1/ 354.3 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 13100, 'redundant_prefill_tokens_total': 384, 'generated_tokens_total': 527, 'potential_reusable_tokens_total': 0, 'prefix_cache_hits': 0, 'prefix_cache_misses': 24, 'prefix_cached_tokens_reused': 0, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 83, 'max_us': 162, 'mean_us': 70.7710843373494, 'min_us': 5, 'p50_us': 66, 'p95_us': 141, 'p99_us': 162}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 0, 'free_blocks': 4096, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 0, 'utilization': 0.0}}
+  sequential_agent_dag       | ok=14/14 | wall= 11767.4 ms | tok/s=  34.0 | TTFT P50/P99=  912.4/ 2510.5 ms | TPOT P50/P99= 107.6/ 170.1 ms | delta={'prompt_tokens_total': 14101, 'prefill_tokens_computed_total': 14101, 'redundant_prefill_tokens_total': 12704, 'generated_tokens_total': 405, 'potential_reusable_tokens_total': 0, 'prefix_cache_hits': 0, 'prefix_cache_misses': 14, 'prefix_cached_tokens_reused': 0, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 209, 'max_us': 185, 'mean_us': 45.918660287081345, 'min_us': 4, 'p50_us': 32, 'p95_us': 125, 'p99_us': 158}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 0, 'free_blocks': 4096, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 0, 'utilization': 0.0}}
+=== Starting server: preset=qwen3-8b kv=4096 suite=ablation extra=--chunked-prefill-policy disabled ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_8b_chunk_disabled.json
+  shared_prefix_burst_c16    | ok=16/16 | wall=  9104.5 ms | tok/s=  50.1 | TTFT P50/P99=  971.3/  973.2 ms | TPOT P50/P99= 282.3/ 287.7 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 1974, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 472, 'potential_reusable_tokens_total': 22800, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 22800, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 42, 'max_us': 1253, 'mean_us': 92.97619047619048, 'min_us': 7, 'p50_us': 46, 'p95_us': 322, 'p99_us': 1253}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 339738624, 'free_blocks': 3952, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 144, 'utilization': 0.03515625}}
+  mixed_prefill_decode       | ok=24/24 | wall=  9167.6 ms | tok/s=  55.6 | TTFT P50/P99= 1240.9/ 4882.6 ms | TPOT P50/P99= 360.0/ 367.9 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 12716, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 526, 'potential_reusable_tokens_total': 384, 'prefix_cache_hits': 24, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 384, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 72, 'max_us': 1253, 'mean_us': 97.81944444444443, 'min_us': 7, 'p50_us': 62, 'p95_us': 322, 'p99_us': 1253}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2264924160, 'free_blocks': 3136, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 960, 'utilization': 0.234375}}
+  sequential_agent_dag       | ok=14/14 | wall=  8157.1 ms | tok/s=  47.1 | TTFT P50/P99=  221.3/  295.6 ms | TPOT P50/P99= 107.0/ 114.5 ms | delta={'prompt_tokens_total': 14100, 'prefill_tokens_computed_total': 1396, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 391, 'potential_reusable_tokens_total': 12704, 'prefix_cache_hits': 14, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 12704, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 195, 'max_us': 1253, 'mean_us': 52.635897435897434, 'min_us': 3, 'p50_us': 29, 'p95_us': 165, 'p99_us': 362}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2507931648, 'free_blocks': 3033, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 1063, 'utilization': 0.259521484375}}
+=== Starting server: preset=qwen3-8b kv=4096 suite=ablation extra=--chunked-prefill-policy fixed-equal-split ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_8b_chunk_fixed.json
+  shared_prefix_burst_c16    | ok=16/16 | wall=  8600.1 ms | tok/s=  50.2 | TTFT P50/P99=  963.7/  964.9 ms | TPOT P50/P99= 283.3/ 288.5 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 1974, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 448, 'potential_reusable_tokens_total': 22800, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 22800, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 37, 'max_us': 919, 'mean_us': 93.37837837837839, 'min_us': 8, 'p50_us': 51, 'p95_us': 692, 'p99_us': 919}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 339738624, 'free_blocks': 3952, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 144, 'utilization': 0.03515625}}
+  mixed_prefill_decode       | ok=24/24 | wall=  9549.8 ms | tok/s=  52.7 | TTFT P50/P99=  885.5/ 6155.9 ms | TPOT P50/P99= 304.8/ 304.9 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 12716, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 519, 'potential_reusable_tokens_total': 384, 'prefix_cache_hits': 24, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 384, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 79, 'max_us': 919, 'mean_us': 74.9113924050633, 'min_us': 8, 'p50_us': 52, 'p95_us': 151, 'p99_us': 919}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2264924160, 'free_blocks': 3136, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 960, 'utilization': 0.234375}}
+  sequential_agent_dag       | ok=14/14 | wall=  8346.1 ms | tok/s=  47.8 | TTFT P50/P99=  222.0/  297.7 ms | TPOT P50/P99= 107.0/ 114.1 ms | delta={'prompt_tokens_total': 14101, 'prefill_tokens_computed_total': 1397, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 407, 'potential_reusable_tokens_total': 12704, 'prefix_cache_hits': 14, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 12704, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 203, 'max_us': 919, 'mean_us': 47.32512315270936, 'min_us': 3, 'p50_us': 28, 'p95_us': 118, 'p99_us': 325}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2510290944, 'free_blocks': 3032, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 1064, 'utilization': 0.259765625}}
+=== Starting server: preset=qwen3-8b kv=4096 suite=ablation extra=--disable-critical-path ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_8b_no_cp.json
+  shared_prefix_burst_c16    | ok=16/16 | wall=  8613.2 ms | tok/s=  50.2 | TTFT P50/P99=  964.4/  965.8 ms | TPOT P50/P99= 283.6/ 288.6 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 1974, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 448, 'potential_reusable_tokens_total': 22800, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 22800, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 37, 'max_us': 1018, 'mean_us': 82.97297297297297, 'min_us': 5, 'p50_us': 50, 'p95_us': 469, 'p99_us': 1018}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 339738624, 'free_blocks': 3952, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 144, 'utilization': 0.03515625}}
+  mixed_prefill_decode       | ok=24/24 | wall=  8998.4 ms | tok/s=  55.9 | TTFT P50/P99= 1223.2/ 4934.1 ms | TPOT P50/P99= 344.7/ 350.4 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 12716, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 519, 'potential_reusable_tokens_total': 384, 'prefix_cache_hits': 24, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 384, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 69, 'max_us': 1018, 'mean_us': 83.15942028985508, 'min_us': 5, 'p50_us': 53, 'p95_us': 225, 'p99_us': 1018}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2264924160, 'free_blocks': 3136, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 960, 'utilization': 0.234375}}
+  sequential_agent_dag       | ok=14/14 | wall=  8626.2 ms | tok/s=  48.0 | TTFT P50/P99=  217.9/  301.9 ms | TPOT P50/P99= 112.1/ 114.7 ms | delta={'prompt_tokens_total': 14099, 'prefill_tokens_computed_total': 1395, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 419, 'potential_reusable_tokens_total': 12704, 'prefix_cache_hits': 14, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 12704, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 197, 'max_us': 1018, 'mean_us': 49.040609137055846, 'min_us': 2, 'p50_us': 28, 'p95_us': 134, 'p99_us': 469}, 'kv_pool_after': {'bytes_total': 9663676416, 'bytes_used': 2510290944, 'free_blocks': 3032, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 1064, 'utilization': 0.259765625}}
+=== Starting server: preset=qwen3-0-6b kv=4096 suite=all extra=none ===
+Wrote /workspace/results_exp11/agent_infer_qwen3_0.6b_full.json
+  correctness                | 5 correctness prompts
+  cold_concurrency_c1        | ok=1/1 | wall=   226.0 ms | tok/s= 119.5 | TTFT P50/P99=   32.6/   32.6 ms | TPOT P50/P99=   7.1/   7.1 ms | delta={'prompt_tokens_total': 321, 'prefill_tokens_computed_total': 321, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 28, 'potential_reusable_tokens_total': 0, 'prefix_cache_hits': 0, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 0, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 1, 'scheduler_step_us': {'count': 203, 'max_us': 74, 'mean_us': 9.423645320197046, 'min_us': 4, 'p50_us': 7, 'p95_us': 23, 'p99_us': 40}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 73400320, 'free_blocks': 4056, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 40, 'utilization': 0.009765625}}
+  cold_concurrency_c8        | ok=8/8 | wall=  1288.3 ms | tok/s= 179.3 | TTFT P50/P99=  211.2/  274.3 ms | TPOT P50/P99=  36.1/  42.8 ms | delta={'prompt_tokens_total': 2568, 'prefill_tokens_computed_total': 2440, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 239, 'potential_reusable_tokens_total': 128, 'prefix_cache_hits': 8, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 128, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 8, 'scheduler_step_us': {'count': 236, 'max_us': 193, 'mean_us': 13.224576271186436, 'min_us': 4, 'p50_us': 7, 'p95_us': 39, 'p99_us': 72}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 376176640, 'free_blocks': 3891, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 205, 'utilization': 0.050048828125}}
+  cold_concurrency_c16       | ok=16/16 | wall=  2477.9 ms | tok/s= 182.8 | TTFT P50/P99=  418.3/  507.7 ms | TPOT P50/P99=  75.7/  82.5 ms | delta={'prompt_tokens_total': 5158, 'prefill_tokens_computed_total': 4902, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 469, 'potential_reusable_tokens_total': 256, 'prefix_cache_hits': 16, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 256, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 270, 'max_us': 443, 'mean_us': 19.31111111111111, 'min_us': 4, 'p50_us': 8, 'p95_us': 59, 'p99_us': 175}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 976224256, 'free_blocks': 3564, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 532, 'utilization': 0.1298828125}}
+  cold_concurrency_c32       | ok=32/32 | wall=  6259.9 ms | tok/s= 144.7 | TTFT P50/P99=  598.3/ 1260.4 ms | TPOT P50/P99= 196.2/ 200.4 ms | delta={'prompt_tokens_total': 10326, 'prefill_tokens_computed_total': 9830, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 938, 'potential_reusable_tokens_total': 496, 'prefix_cache_hits': 31, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 496, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 32, 'scheduler_step_us': {'count': 307, 'max_us': 443, 'mean_us': 27.475570032573277, 'min_us': 4, 'p50_us': 10, 'p95_us': 89, 'p99_us': 177}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 2178154496, 'free_blocks': 2909, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 1187, 'utilization': 0.289794921875}}
+  cold_concurrency_c64       | ok=64/64 | wall= 36618.2 ms | tok/s=  48.2 | TTFT P50/P99= 1579.3/ 6110.8 ms | TPOT P50/P99=1261.4/1311.0 ms | delta={'prompt_tokens_total': 20662, 'prefill_tokens_computed_total': 19638, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 1831, 'potential_reusable_tokens_total': 1024, 'prefix_cache_hits': 64, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 1024, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 64, 'scheduler_step_us': {'count': 349, 'max_us': 626, 'mean_us': 50.02578796561605, 'min_us': 4, 'p50_us': 14, 'p95_us': 203, 'p99_us': 432}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 4550819840, 'free_blocks': 1616, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2480, 'utilization': 0.60546875}}
+  shared_prefix_burst_c16    | ok=16/16 | wall=  4389.6 ms | tok/s=  86.1 | TTFT P50/P99=  401.3/  403.5 ms | TPOT P50/P99= 162.3/ 167.7 ms | delta={'prompt_tokens_total': 24774, 'prefill_tokens_computed_total': 1974, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 394, 'potential_reusable_tokens_total': 22800, 'prefix_cache_hits': 15, 'prefix_cache_misses': 1, 'prefix_cached_tokens_reused': 22800, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 383, 'max_us': 941, 'mean_us': 53.90861618798956, 'min_us': 4, 'p50_us': 18, 'p95_us': 203, 'p99_us': 443}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 4809555968, 'free_blocks': 1475, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2621, 'utilization': 0.639892578125}}
+  parallel_subagents_c16     | ok=16/16 | wall=  6100.9 ms | tok/s= 125.9 | TTFT P50/P99=  287.2/  289.1 ms | TPOT P50/P99= 123.6/ 125.1 ms | delta={'prompt_tokens_total': 16092, 'prefill_tokens_computed_total': 1436, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 768, 'potential_reusable_tokens_total': 14656, 'prefix_cache_hits': 16, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 14656, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 16, 'scheduler_step_us': {'count': 432, 'max_us': 941, 'mean_us': 56.65740740740737, 'min_us': 4, 'p50_us': 25, 'p95_us': 203, 'p99_us': 505}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 5037096960, 'free_blocks': 1351, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2745, 'utilization': 0.670166015625}}
+  shared_prefix_burst_c32    | ok=32/32 | wall=  8226.0 ms | tok/s=  85.0 | TTFT P50/P99=  656.1/  662.9 ms | TPOT P50/P99= 325.7/ 348.6 ms | delta={'prompt_tokens_total': 49558, 'prefill_tokens_computed_total': 2422, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 731, 'potential_reusable_tokens_total': 47136, 'prefix_cache_hits': 32, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 47136, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 32, 'scheduler_step_us': {'count': 467, 'max_us': 2851, 'mean_us': 67.63169164882224, 'min_us': 4, 'p50_us': 31, 'p95_us': 215, 'p99_us': 705}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 5382078464, 'free_blocks': 1163, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 2933, 'utilization': 0.716064453125}}
+  parallel_subagents_c32     | ok=32/32 | wall= 12246.2 ms | tok/s= 118.2 | TTFT P50/P99=  487.4/  492.5 ms | TPOT P50/P99= 250.0/ 258.7 ms | delta={'prompt_tokens_total': 32204, 'prefill_tokens_computed_total': 1932, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 1451, 'potential_reusable_tokens_total': 30272, 'prefix_cache_hits': 32, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 30272, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 32, 'scheduler_step_us': {'count': 516, 'max_us': 2981, 'mean_us': 78.61046511627907, 'min_us': 4, 'p50_us': 39, 'p95_us': 226, 'p99_us': 782}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 5719719936, 'free_blocks': 979, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 3117, 'utilization': 0.760986328125}}
+  sequential_agent_dag       | ok=14/14 | wall=  3568.2 ms | tok/s= 123.0 | TTFT P50/P99=   97.6/  100.8 ms | TPOT P50/P99=  56.9/  57.7 ms | delta={'prompt_tokens_total': 14099, 'prefill_tokens_computed_total': 1395, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 440, 'potential_reusable_tokens_total': 12704, 'prefix_cache_hits': 14, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 12704, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 14, 'scheduler_step_us': {'count': 638, 'max_us': 2981, 'mean_us': 68.54388714733544, 'min_us': 4, 'p50_us': 26, 'p95_us': 223, 'p99_us': 705}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 5914230784, 'free_blocks': 873, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 3223, 'utilization': 0.786865234375}}
+  mixed_prefill_decode       | ok=24/24 | wall=  5047.9 ms | tok/s= 106.2 | TTFT P50/P99=  465.9/ 2168.8 ms | TPOT P50/P99= 191.3/ 203.0 ms | delta={'prompt_tokens_total': 13100, 'prefill_tokens_computed_total': 12716, 'redundant_prefill_tokens_total': 0, 'generated_tokens_total': 552, 'potential_reusable_tokens_total': 384, 'prefix_cache_hits': 24, 'prefix_cache_misses': 0, 'prefix_cached_tokens_reused': 384, 'coalesced_requests_total': 0, 'coalesced_tokens_avoided_total': 0, 'coalesced_tokens_saved_total': 0, 'coalesce_failed_attempts_total': 0, 'coalesce_leader_failovers_total': 0, 'kv_evictions_total': 0, 'preemptions_total': 0, 'requests_completed': 24, 'scheduler_step_us': {'count': 670, 'max_us': 2981, 'mean_us': 70.10597014925375, 'min_us': 4, 'p50_us': 29, 'p95_us': 223, 'p99_us': 705}, 'kv_pool_after': {'bytes_total': 7516192768, 'bytes_used': 7411597312, 'free_blocks': 57, 'pinned_blocks': 0, 'shared_blocks': 0, 'total_blocks': 4096, 'used_blocks': 4039, 'utilization': 0.986083984375}}
+============================================================
+PHASE 2 (EXP-12) @ 494a6d8
+============================================================
+Previous HEAD position was 9ea498f fix(cache,scheduler): collision-safe block-keyed RadixCache, split pin-leak fix, and honest 6-way telemetry (Phase 1)
+HEAD is now at 494a6d8 feat(scheduler): explicit SharedPrefixState lifecycle and C32/C64 coalescing stability (Phase 2)
+   Compiling inference-scheduler v0.1.0 (/workspace/agent-infer/crates/inference-scheduler)
+    Finished `release` profile [optimized] target(s) in 8.89s
+     Running unittests src/lib.rs (/tmp/target/release/build/inference-scheduler/cdcadf01708a3b80/out/inference_scheduler-cdcadf01708a3b80)
+
+running 11 tests
+test scheduler::coalescing_tests::multi_failover_leader_cancellation_chain_preserves_coalescing ... ok
+test scheduler::coalescing_tests::leader_cancellation_mid_prefill_promotes_follower_cleanly ... ok
+test scheduler::coalescing_tests::burst_coalescing_eliminates_redundant_prefill_tokens ... ok
+test engine::tests::engine_executes_agent_dag_and_standard_requests ... ok
+test scheduler::coalescing_tests::honest_telemetry_tracks_physical_vs_avoided_vs_failed_coalescing ... ok
+test scheduler::coalescing_tests::tenant_isolation_blocks_cross_tenant_coalescing ... ok
+test scheduler::coalescing_tests::explicit_prefix_lifecycle_transitions_and_stall_expiry ... ok
+test scheduler::coalescing_tests::tight_kv_memory_pressure_eviction_and_preemption_stress ... ok
+test scheduler::coalescing_tests::tight_deadline_follower_bypasses_coalescing ... ok
+test engine::tests::overlap_execution_followers_wait_for_gpu_commit_visibility ... FAILED
+test scheduler::coalescing_tests::stress_c32_c64_c128_burst_coalescing_zero_redundant_prefill ... ok
+
+failures:
+
+---- engine::tests::overlap_execution_followers_wait_for_gpu_commit_visibility stdout ----
+
+thread 'engine::tests::overlap_execution_followers_wait_for_gpu_commit_visibility' (10152) panicked at crates/inference-scheduler/src/engine.rs:500:9:
+assertion `left == right` failed
+  left: 1
+ right: 7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    engine::tests::overlap_execution_followers_wait_for_gpu_commit_visibility
+
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p inference-scheduler --lib`
