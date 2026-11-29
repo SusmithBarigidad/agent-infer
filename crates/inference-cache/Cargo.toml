@@ -7,5 +7,6 @@ description = "Namespace-isolated RadixAttention prefix tree, paged KV block tab
 
 [dependencies]
 inference-memory = { workspace = true }
+rustc-hash = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }

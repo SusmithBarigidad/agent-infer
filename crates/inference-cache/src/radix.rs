@@ -1,7 +1,8 @@
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
 
 use inference_memory::{BlockId, BlockPool, MemoryError};
+use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
 
 use crate::namespace::CacheNamespaceKey;
@@ -34,12 +35,13 @@ pub struct PrefixMatch {
     pub last_node: Option<RadixNodeHandle>,
 }
 
-/// Heap-allocated baseline radix tree node (optimized into an arena in Exp 01).
+/// Contiguous arena node indexed by `usize` (`NodeIdx`), avoiding pointer chasing and SipHash.
 struct RadixNode {
-    id: u64,
+    alive: bool,
+    parent: Option<usize>,
     tokens: Vec<u32>,
     blocks: Vec<BlockId>,
-    children: HashMap<u32, Box<RadixNode>>,
+    children: FxHashMap<u32, usize>,
     lock_ref: u32,
     last_access_tick: u64,
     retention_bonus: u64,
@@ -47,31 +49,20 @@ struct RadixNode {
 }
 
 impl RadixNode {
-    fn new(id: u64, tokens: Vec<u32>, blocks: Vec<BlockId>, tick: u64, retention_bonus: u64) -> Self {
-        Self {
-            id,
-            tokens,
-            blocks,
-            children: HashMap::new(),
-            lock_ref: 0,
-            last_access_tick: tick,
-            retention_bonus,
-            hit_count: 0,
-        }
-    }
-
     #[inline]
     fn effective_priority(&self) -> u64 {
         self.last_access_tick.saturating_add(self.retention_bonus)
     }
 }
 
-/// Block-aligned compressed RadixAttention prefix cache with strict namespace isolation
-/// and predictive retention scoring for agentic subtrees.
+/// Block-aligned compressed RadixAttention prefix cache backed by a contiguous `Vec` arena,
+/// `FxHashMap` edges, parent backpointers for O(depth) pin/unpin, and O(1)-tracked evictable leaves.
 pub struct RadixCache {
     block_size: usize,
-    roots: HashMap<CacheNamespaceKey, Box<RadixNode>>,
-    next_id: u64,
+    nodes: Vec<RadixNode>,
+    free_slots: Vec<usize>,
+    roots: FxHashMap<CacheNamespaceKey, usize>,
+    evictable_leaves: FxHashSet<usize>,
     tick: u64,
     cached_tokens_total: usize,
 }
@@ -81,8 +72,10 @@ impl RadixCache {
         assert!(block_size > 0, "block_size must be positive");
         Self {
             block_size,
-            roots: HashMap::new(),
-            next_id: 1,
+            nodes: Vec::with_capacity(256),
+            free_slots: Vec::new(),
+            roots: FxHashMap::default(),
+            evictable_leaves: FxHashSet::default(),
             tick: 0,
             cached_tokens_total: 0,
         }
@@ -103,26 +96,86 @@ impl RadixCache {
         (len / self.block_size) * self.block_size
     }
 
-    fn alloc_id(&mut self) -> u64 {
-        let id = self.next_id;
-        self.next_id += 1;
-        id
+    fn alloc_node(
+        &mut self,
+        parent: Option<usize>,
+        tokens: Vec<u32>,
+        blocks: Vec<BlockId>,
+        lock_ref: u32,
+        retention_bonus: u64,
+    ) -> usize {
+        let node = RadixNode {
+            alive: true,
+            parent,
+            tokens,
+            blocks,
+            children: FxHashMap::default(),
+            lock_ref,
+            last_access_tick: self.tick,
+            retention_bonus,
+            hit_count: 0,
+        };
+        if let Some(slot) = self.free_slots.pop() {
+            self.nodes[slot] = node;
+            slot
+        } else {
+            let idx = self.nodes.len();
+            self.nodes.push(node);
+            idx
+        }
     }
 
-    fn get_or_create_root(&mut self, ns: &CacheNamespaceKey) -> &mut Box<RadixNode> {
-        if !self.roots.contains_key(ns) {
-            let id = self.alloc_id();
-            let mut root = Box::new(RadixNode::new(id, Vec::new(), Vec::new(), self.tick, 0));
-            root.lock_ref = 1;
-            self.roots.insert(ns.clone(), root);
+    fn get_or_create_root(&mut self, ns: &CacheNamespaceKey) -> usize {
+        if let Some(&idx) = self.roots.get(ns) {
+            return idx;
         }
-        self.roots.get_mut(ns).expect("root just inserted")
+        let root_idx = self.alloc_node(None, Vec::new(), Vec::new(), 1, 0);
+        self.roots.insert(ns.clone(), root_idx);
+        root_idx
+    }
+
+    #[inline]
+    fn update_leaf_status(&mut self, idx: usize) {
+        let n = &self.nodes[idx];
+        if n.alive && n.parent.is_some() && n.children.is_empty() && n.lock_ref == 0 && !n.blocks.is_empty() {
+            self.evictable_leaves.insert(idx);
+        } else {
+            self.evictable_leaves.remove(&idx);
+        }
+    }
+
+    /// Splits `child_idx` at `split_tokens` (already block-aligned), inserting a new suffix node.
+    fn split_node(&mut self, child_idx: usize, split_tokens: usize) {
+        let split_blocks = split_tokens / self.block_size;
+        let suffix_tokens = self.nodes[child_idx].tokens.split_off(split_tokens);
+        let suffix_blocks = self.nodes[child_idx].blocks.split_off(split_blocks);
+        let suffix_first = suffix_tokens[0];
+        let lock_ref = self.nodes[child_idx].lock_ref;
+        let last_access_tick = self.nodes[child_idx].last_access_tick;
+        let retention_bonus = self.nodes[child_idx].retention_bonus;
+        let old_children = std::mem::take(&mut self.nodes[child_idx].children);
+
+        let suffix_idx = self.alloc_node(
+            Some(child_idx),
+            suffix_tokens,
+            suffix_blocks,
+            lock_ref,
+            retention_bonus,
+        );
+        self.nodes[suffix_idx].last_access_tick = last_access_tick;
+        self.nodes[suffix_idx].children = old_children;
+        // Re-parent moved children to point to `suffix_idx`.
+        let child_ids: Vec<usize> = self.nodes[suffix_idx].children.values().copied().collect();
+        for cid in child_ids {
+            self.nodes[cid].parent = Some(suffix_idx);
+        }
+
+        self.nodes[child_idx].children.insert(suffix_first, suffix_idx);
+        self.evictable_leaves.remove(&child_idx);
+        self.update_leaf_status(suffix_idx);
     }
 
     /// Finds the longest cached block-aligned prefix in `ns` for `tokens`.
-    ///
-    /// Increments `pool` refcounts on every returned `BlockId` so the caller owns valid
-    /// references safe from concurrent eviction until released via `PagedBlockTable`.
     pub fn match_prefix(
         &mut self,
         ns: &CacheNamespaceKey,
@@ -139,7 +192,7 @@ impl RadixCache {
                 last_node: None,
             });
         }
-        let Some(root) = self.roots.get_mut(ns) else {
+        let Some(&root_idx) = self.roots.get(ns) else {
             return Ok(PrefixMatch {
                 matched_tokens: 0,
                 block_ids: Vec::new(),
@@ -147,42 +200,26 @@ impl RadixCache {
             });
         };
 
-        let mut curr: &mut RadixNode = root;
+        let mut curr_idx = root_idx;
         let mut idx = 0usize;
         let mut matched_blocks = Vec::new();
-        let mut last_id = curr.id;
+        let mut last_idx = curr_idx;
 
         while idx < aligned {
             let first = tokens[idx];
-            if !curr.children.contains_key(&first) {
+            let Some(&child_idx) = self.nodes[curr_idx].children.get(&first) else {
                 break;
-            }
-            let child = curr.children.get_mut(&first).expect("checked contains_key");
-            let common = common_prefix_len(&child.tokens, &tokens[idx..aligned]);
+            };
+            let common = common_prefix_len(&self.nodes[child_idx].tokens, &tokens[idx..aligned]);
             let common_aligned = (common / self.block_size) * self.block_size;
             if common_aligned == 0 {
                 break;
             }
-            if common_aligned < child.tokens.len() {
-                // Split edge at `common_aligned` so divergent agent suffixes branch cleanly.
-                let split_blocks = common_aligned / self.block_size;
-                let suffix_tokens = child.tokens.split_off(common_aligned);
-                let suffix_blocks = child.blocks.split_off(split_blocks);
-                let new_id = self.next_id;
-                self.next_id += 1;
-                let mut suffix_node = Box::new(RadixNode::new(
-                    new_id,
-                    suffix_tokens,
-                    suffix_blocks,
-                    child.last_access_tick,
-                    child.retention_bonus,
-                ));
-                suffix_node.lock_ref = child.lock_ref;
-                std::mem::swap(&mut suffix_node.children, &mut child.children);
-                let suffix_first = suffix_node.tokens[0];
-                child.children.insert(suffix_first, suffix_node);
+            if common_aligned < self.nodes[child_idx].tokens.len() {
+                self.split_node(child_idx, common_aligned);
             }
 
+            let child = &mut self.nodes[child_idx];
             child.last_access_tick = tick;
             child.hit_count += 1;
             for &blk in &child.blocks {
@@ -190,15 +227,17 @@ impl RadixCache {
                 matched_blocks.push(blk);
             }
             idx += child.tokens.len();
-            last_id = child.id;
-            curr = child.as_mut();
+            last_idx = child_idx;
+            curr_idx = child_idx;
         }
 
         Ok(PrefixMatch {
             matched_tokens: idx,
             block_ids: matched_blocks,
             last_node: if idx > 0 {
-                Some(RadixNodeHandle { id: last_id })
+                Some(RadixNodeHandle {
+                    id: last_idx as u64,
+                })
             } else {
                 None
             },
@@ -206,8 +245,6 @@ impl RadixCache {
     }
 
     /// Inserts a block-aligned prefix and its KV blocks into `ns`, sharing existing prefixes.
-    ///
-    /// Returns the `RadixNodeHandle` of the terminal node covering the inserted prefix.
     pub fn insert_prefix(
         &mut self,
         ns: &CacheNamespaceKey,
@@ -231,142 +268,151 @@ impl RadixCache {
             });
         }
 
-        let mut next_id = self.next_id;
-        let block_size = self.block_size;
-        let root = self.get_or_create_root(ns);
-        let mut curr: &mut RadixNode = root.as_mut();
+        let mut curr_idx = self.get_or_create_root(ns);
         let mut idx = 0usize;
         let mut blk_idx = 0usize;
         let mut added_tokens = 0usize;
-        let mut terminal_id = curr.id;
+        let mut terminal_idx = curr_idx;
 
         while idx < aligned {
             let first = tokens[idx];
-            if !curr.children.contains_key(&first) {
+            let Some(&child_idx) = self.nodes[curr_idx].children.get(&first) else {
                 let leaf_tokens = tokens[idx..aligned].to_vec();
                 let leaf_blocks = blocks[blk_idx..expected_blocks].to_vec();
                 for &blk in &leaf_blocks {
                     pool.inc_ref(blk)?;
                 }
                 added_tokens += leaf_tokens.len();
-                let id = next_id;
-                next_id += 1;
-                let leaf = Box::new(RadixNode::new(
-                    id,
+                let leaf_idx = self.alloc_node(
+                    Some(curr_idx),
                     leaf_tokens,
                     leaf_blocks,
-                    tick,
+                    0,
                     retention_bonus,
-                ));
-                curr.children.insert(first, leaf);
-                terminal_id = id;
+                );
+                self.nodes[curr_idx].children.insert(first, leaf_idx);
+                self.evictable_leaves.remove(&curr_idx);
+                self.update_leaf_status(leaf_idx);
+                terminal_idx = leaf_idx;
                 break;
-            }
+            };
 
-            let child = curr.children.get_mut(&first).expect("checked contains_key");
-            let common = common_prefix_len(&child.tokens, &tokens[idx..aligned]);
-            let common_aligned = (common / block_size) * block_size;
+            let common = common_prefix_len(&self.nodes[child_idx].tokens, &tokens[idx..aligned]);
+            let common_aligned = (common / self.block_size) * self.block_size;
             if common_aligned == 0 {
                 break;
             }
-
-            if common_aligned < child.tokens.len() {
-                let split_blocks = common_aligned / block_size;
-                let suffix_tokens = child.tokens.split_off(common_aligned);
-                let suffix_blocks = child.blocks.split_off(split_blocks);
-                let suffix_id = next_id;
-                next_id += 1;
-                let mut suffix_node = Box::new(RadixNode::new(
-                    suffix_id,
-                    suffix_tokens,
-                    suffix_blocks,
-                    child.last_access_tick,
-                    child.retention_bonus,
-                ));
-                suffix_node.lock_ref = child.lock_ref;
-                std::mem::swap(&mut suffix_node.children, &mut child.children);
-                let suffix_first = suffix_node.tokens[0];
-                child.children.insert(suffix_first, suffix_node);
+            if common_aligned < self.nodes[child_idx].tokens.len() {
+                self.split_node(child_idx, common_aligned);
             }
 
+            let child = &mut self.nodes[child_idx];
             child.last_access_tick = tick;
             child.retention_bonus = child.retention_bonus.max(retention_bonus);
-            let step_blocks = child.tokens.len() / block_size;
+            let step_blocks = child.tokens.len() / self.block_size;
             idx += child.tokens.len();
             blk_idx += step_blocks;
-            terminal_id = child.id;
-            curr = child.as_mut();
+            terminal_idx = child_idx;
+            curr_idx = child_idx;
         }
 
-        self.next_id = next_id;
         self.cached_tokens_total += added_tokens;
-        Ok(Some(RadixNodeHandle { id: terminal_id }))
+        Ok(Some(RadixNodeHandle {
+            id: terminal_idx as u64,
+        }))
     }
 
-    /// Boosts retention priority on a node path (e.g. parent agent waiting for subagents).
+    /// Boosts retention priority along the root-to-node path in O(depth).
     pub fn mark_predictive_retention(&mut self, handle: RadixNodeHandle, bonus: u64) -> bool {
-        for root in self.roots.values_mut() {
-            if update_retention_recursive(root, handle.id, bonus) {
-                return true;
-            }
+        let mut cur = handle.id as usize;
+        if cur >= self.nodes.len() || !self.nodes[cur].alive {
+            return false;
         }
-        false
+        while let Some(parent) = self.nodes[cur].parent {
+            self.nodes[cur].retention_bonus = self.nodes[cur].retention_bonus.max(bonus);
+            cur = parent;
+        }
+        true
     }
 
-    /// Pins a branch so its leaf and ancestors are protected from eviction.
+    /// Pins a branch along its ancestor chain in O(depth).
     pub fn pin_branch(&mut self, handle: RadixNodeHandle) -> bool {
-        for root in self.roots.values_mut() {
-            if adjust_lock_recursive(root, handle.id, 1) {
-                return true;
-            }
+        let mut cur = handle.id as usize;
+        if cur >= self.nodes.len() || !self.nodes[cur].alive {
+            return false;
         }
-        false
+        while self.nodes[cur].parent.is_some() {
+            self.nodes[cur].lock_ref = self.nodes[cur].lock_ref.saturating_add(1);
+            self.evictable_leaves.remove(&cur);
+            cur = self.nodes[cur].parent.unwrap();
+        }
+        true
     }
 
-    /// Unpins a previously pinned branch.
+    /// Unpins a branch along its ancestor chain in O(depth).
     pub fn unpin_branch(&mut self, handle: RadixNodeHandle) -> bool {
-        for root in self.roots.values_mut() {
-            if adjust_lock_recursive(root, handle.id, -1) {
-                return true;
-            }
+        let mut cur = handle.id as usize;
+        if cur >= self.nodes.len() || !self.nodes[cur].alive {
+            return false;
         }
-        false
+        while self.nodes[cur].parent.is_some() {
+            self.nodes[cur].lock_ref = self.nodes[cur].lock_ref.saturating_sub(1);
+            self.update_leaf_status(cur);
+            cur = self.nodes[cur].parent.unwrap();
+        }
+        true
     }
 
-    /// Evicts up to `target_blocks` physical blocks from unpinned leaves using
-    /// predictive-retention-aware priority (`last_access_tick + retention_bonus`).
+    /// Evicts up to `target_blocks` physical blocks from O(1)-tracked `evictable_leaves`.
     pub fn evict_blocks(
         &mut self,
         target_blocks: usize,
         pool: &mut BlockPool,
     ) -> Result<usize, CacheError> {
-        if target_blocks == 0 {
+        if target_blocks == 0 || self.evictable_leaves.is_empty() {
             return Ok(0);
         }
+        let mut heap: BinaryHeap<Reverse<(u64, usize)>> = self
+            .evictable_leaves
+            .iter()
+            .map(|&idx| Reverse((self.nodes[idx].effective_priority(), idx)))
+            .collect();
+
         let mut evicted_blocks = 0usize;
         while evicted_blocks < target_blocks {
-            // Collect current evictable leaves ranked by lowest effective_priority.
-            let mut heap: BinaryHeap<Reverse<(u64, u64)>> = BinaryHeap::new();
-            for root in self.roots.values() {
-                collect_evictable_leaves(root, &mut heap);
-            }
-            let Some(Reverse((_, victim_id))) = heap.pop() else {
+            let Some(Reverse((_, leaf_idx))) = heap.pop() else {
                 break;
             };
-            let mut removed_tokens = 0usize;
-            let mut removed_blocks = 0usize;
-            for root in self.roots.values_mut() {
-                if let Some((toks, blks)) = remove_leaf_by_id(root, victim_id, pool)? {
-                    removed_tokens = toks;
-                    removed_blocks = blks;
-                    break;
+            if !self.nodes[leaf_idx].alive
+                || !self.nodes[leaf_idx].children.is_empty()
+                || self.nodes[leaf_idx].lock_ref > 0
+            {
+                continue;
+            }
+            self.evictable_leaves.remove(&leaf_idx);
+
+            let first_tok = self.nodes[leaf_idx].tokens[0];
+            let parent_opt = self.nodes[leaf_idx].parent;
+            let removed_tokens = self.nodes[leaf_idx].tokens.len();
+            let blocks = std::mem::take(&mut self.nodes[leaf_idx].blocks);
+            let blks_len = blocks.len();
+            for blk in blocks {
+                pool.dec_ref(blk)?;
+            }
+            self.nodes[leaf_idx].alive = false;
+            self.nodes[leaf_idx].tokens.clear();
+            self.free_slots.push(leaf_idx);
+
+            self.cached_tokens_total = self.cached_tokens_total.saturating_sub(removed_tokens);
+            evicted_blocks += blks_len;
+
+            if let Some(p_idx) = parent_opt {
+                self.nodes[p_idx].children.remove(&first_tok);
+                self.update_leaf_status(p_idx);
+                if self.evictable_leaves.contains(&p_idx) {
+                    heap.push(Reverse((self.nodes[p_idx].effective_priority(), p_idx)));
                 }
             }
-            if removed_blocks == 0 {
-                break;
-            }
-            self.cached_tokens_total = self.cached_tokens_total.saturating_sub(removed_tokens);
-            evicted_blocks += removed_blocks;
         }
         Ok(evicted_blocks)
     }
@@ -374,84 +420,12 @@ impl RadixCache {
 
 #[inline]
 fn common_prefix_len(a: &[u32], b: &[u32]) -> usize {
-    a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count()
-}
-
-fn update_retention_recursive(node: &mut RadixNode, target_id: u64, bonus: u64) -> bool {
-    if node.id == target_id {
-        node.retention_bonus = node.retention_bonus.max(bonus);
-        return true;
+    let len = a.len().min(b.len());
+    let mut i = 0;
+    while i < len && a[i] == b[i] {
+        i += 1;
     }
-    for child in node.children.values_mut() {
-        if update_retention_recursive(child, target_id, bonus) {
-            node.retention_bonus = node.retention_bonus.max(bonus);
-            return true;
-        }
-    }
-    false
-}
-
-fn adjust_lock_recursive(node: &mut RadixNode, target_id: u64, delta: i32) -> bool {
-    if node.id == target_id {
-        if delta > 0 {
-            node.lock_ref = node.lock_ref.saturating_add(delta as u32);
-        } else {
-            node.lock_ref = node.lock_ref.saturating_sub((-delta) as u32);
-        }
-        return true;
-    }
-    for child in node.children.values_mut() {
-        if adjust_lock_recursive(child, target_id, delta) {
-            if delta > 0 {
-                node.lock_ref = node.lock_ref.saturating_add(delta as u32);
-            } else {
-                node.lock_ref = node.lock_ref.saturating_sub((-delta) as u32);
-            }
-            return true;
-        }
-    }
-    false
-}
-
-fn collect_evictable_leaves(node: &RadixNode, heap: &mut BinaryHeap<Reverse<(u64, u64)>>) {
-    if node.children.is_empty() {
-        if node.lock_ref == 0 && !node.blocks.is_empty() {
-            heap.push(Reverse((node.effective_priority(), node.id)));
-        }
-        return;
-    }
-    for child in node.children.values() {
-        collect_evictable_leaves(child, heap);
-    }
-}
-
-fn remove_leaf_by_id(
-    node: &mut RadixNode,
-    victim_id: u64,
-    pool: &mut BlockPool,
-) -> Result<Option<(usize, usize)>, CacheError> {
-    let mut matched_key = None;
-    for (&k, child) in &node.children {
-        if child.id == victim_id && child.children.is_empty() && child.lock_ref == 0 {
-            matched_key = Some(k);
-            break;
-        }
-    }
-    if let Some(k) = matched_key {
-        let leaf = node.children.remove(&k).expect("key exists");
-        let toks = leaf.tokens.len();
-        let blks = leaf.blocks.len();
-        for blk in leaf.blocks {
-            pool.dec_ref(blk)?;
-        }
-        return Ok(Some((toks, blks)));
-    }
-    for child in node.children.values_mut() {
-        if let Some(res) = remove_leaf_by_id(child, victim_id, pool)? {
-            return Ok(Some(res));
-        }
-    }
-    Ok(None)
+    i
 }
 
 #[cfg(test)]
@@ -468,7 +442,7 @@ mod tests {
     fn namespace_isolation_prevents_cross_tenant_or_model_sharing() {
         let mut pool = make_pool(32, 4);
         let mut cache = RadixCache::new(4);
-        let tokens: Vec<u32> = (10..26).collect(); // 16 tokens = 4 blocks
+        let tokens: Vec<u32> = (10..26).collect();
         let blocks = pool.allocate_many(4).unwrap();
 
         let ns_a = CacheNamespaceKey::new("qwen3-4b", "tenant-a", None, 123, KvDtype::Bf16);
@@ -498,13 +472,11 @@ mod tests {
         let mut cache = RadixCache::new(4);
         let ns = CacheNamespaceKey::default_for_model("qwen3-4b");
 
-        // Shared parent 8 tokens + 2 divergent 4-token branches
         let seq1: Vec<u32> = vec![1, 2, 3, 4, 5, 6, 7, 8, 100, 101, 102, 103];
         let seq2: Vec<u32> = vec![1, 2, 3, 4, 5, 6, 7, 8, 200, 201, 202, 203];
 
         let b1 = pool.allocate_many(3).unwrap();
-        let h1 = cache.insert_prefix(&ns, &seq1, &b1, &mut pool, 10_000).unwrap().unwrap();
-        // Release owner refs so only radix cache holds them
+        let _h1 = cache.insert_prefix(&ns, &seq1, &b1, &mut pool, 10_000).unwrap().unwrap();
         for b in b1 {
             pool.dec_ref(b).unwrap();
         }
@@ -518,8 +490,6 @@ mod tests {
             pool.dec_ref(b).unwrap();
         }
 
-        // seq1 has predictive retention bonus 10_000, so evicting 1 block must evict seq2's leaf first.
-        let _ = h1;
         let evicted = cache.evict_blocks(1, &mut pool).unwrap();
         assert_eq!(evicted, 1);
 
