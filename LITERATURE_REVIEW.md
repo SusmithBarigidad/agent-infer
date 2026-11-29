@@ -1,6 +1,6 @@
 # Literature Review & Prior-Art Positioning
 
-Before claiming novelty for any mechanism in `agent-infer`, we review existing research and production inference engines across prefix caching, chunked prefill, shared-prefix batching, and agentic DAG scheduling.
+Before claiming novelty for any mechanism in `agent-infer`, we review verified existing research and production inference engines across prefix caching, batch/kernel sharing, chunked prefill, and agentic DAG scheduling. See [NOVELTY_MATRIX.md](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/NOVELTY_MATRIX.md) for the structured prior-art vs. novelty classification grounded in `EXP-06`–`EXP-10`.
 
 ---
 
@@ -8,10 +8,11 @@ Before claiming novelty for any mechanism in `agent-infer`, we review existing r
 
 | System / Paper | Core Mechanism | Strengths | Gap Under Simultaneous Bursts & Agent DAGs |
 |---|---|---|---|
-| **vLLM V1 Automatic Prefix Caching** (`vllm/v1/core/block_pool.py`, `kv_cache_manager.py`, rev `87d2ad0`) | Content-hashed fixed-size physical KV blocks (`BlockHashToBlockMap`) + doubly-linked LRU `FreeKVCacheBlockQueue` | Zero-copy block-level deduplication across completed blocks; low memory fragmentation | Hash hits occur only *after* a prior request writes and caches a full block; simultaneous arrivals duplicate prefill compute |
-| **SGLang RadixAttention & LPM** (Zheng et al., NeurIPS 2024; `radix_cache.py`, `lpm_opportunity.py`, `schedule_policy.py`, rev `ee36913`) | Compressed radix trie over token IDs with `extra_key` / `cache_salt` isolation and Longest Prefix Match (`LPM`) scheduling + `competition_opportunity` working-set check | Fine-grained tree splitting, multi-turn & few-shot reuse, namespace isolation | `LPM` prioritizes requests matching *already-cached* prefixes; when a burst arrives on a cold prefix, peers still enter prefill concurrently unless explicitly coalesced or paced |
-| **Hydragen** (Juravsky et al., 2024) & **FlashInfer Cascade Attention** (`cascade.cuh`, rev `4f3c43cf`) | Decomposes attention over a shared prefix `P` and divergent suffixes `S_i`, computing `Q K_P^T` via batched matmul/shared KV reads and merging log-sum-exp states | Eliminates redundant KV memory reads during *attention* across shared prefixes | Operates at the attention-kernel level once prefix KV exists; does not coordinate admission/scheduling of uncached concurrent arrivals |
-| **KVShare** (2025) | Semantic-aware multi-tenant KV cache reuse and deviation-bounded sharing | Improves multi-tenant cache hit rate under memory pressure | Focuses on cross-tenant *approximate/semantic* sharing; `agent-infer` enforces *exact* token+tenant+model+adapter+RoPE isolation |
+| **vLLM V1 Automatic Prefix Caching** (`vllm-project/vllm`: `block_pool.py`, `kv_cache_manager.py`, `single_type_kv_cache_manager.py`) | Content-hashed fixed-size physical KV blocks (`BlockHashToBlockMap`) + O(1) `FreeKVCacheBlockQueue` | Zero-copy block-level deduplication (`65.8%` cumulative reuse in `EXP-10` A40 benchmarks); low memory fragmentation | Cold simultaneous arrivals or chunked prefill continuations before full block commit can duplicate prefill; no native agent DAG critical-path / tool-pause semantics |
+| **SGLang RadixAttention & LPM** (Zheng et al., NeurIPS 2024, `arXiv:2312.07104`; `radix_cache.py`, `schedule_policy.py`) | Compressed radix trie over token IDs with `extra_key` / `cache_salt` isolation and `LPM` / `UniBoost` scheduling | Fine-grained tree splitting, multi-turn & few-shot reuse (`61.0%` cumulative reuse in `EXP-10`) | Post-prefill tree insertion (`process_batch_result_prefill`; upstream Issue `#48963`) means concurrent requests admitted in the same batch miss unless staggered |
+| **Hydragen** (Juravsky et al., 2024, `arXiv:2402.05099`) & **FlashInfer Cascade** | Decomposes attention over a shared prefix `P` and divergent suffixes `S_i`, computing `Q K_P^T` via batched GEMM and merging LSE states | Eliminates redundant KV memory bandwidth reads during attention across shared prefixes | Operates at the attention-kernel level once prefix KV exists; does not coordinate admission of uncached simultaneous prefill arrivals |
+| **BatchLLM** (Zheng et al., Dec 2024, `arXiv:2412.03594`) | Global prefix identification, prefix-grouped scheduling, and memory-centric token batching | Shrinks KV lifetime and maximizes throughput on large offline/batched workloads | Requires visibility over a static large batch; does not handle online streaming agent arrivals, SLA deadlines, or mid-flight cancellations |
+| **KVShare** (2025) | Semantic-aware multi-tenant KV cache reuse and deviation-bounded sharing | Improves multi-tenant cache hit rate under memory pressure | Approximate/semantic cross-tenant sharing; `agent-infer` enforces exact `(model, tenant, adapter, RoPE, dtype)` isolation |
 
 ---
 
@@ -19,26 +20,28 @@ Before claiming novelty for any mechanism in `agent-infer`, we review existing r
 
 | System / Paper | Core Mechanism | Key Lesson for `agent-infer` |
 |---|---|---|
-| **Sarathi-Serve** (Agrawal et al., OSDI 2024) & **vLLM V1 Chunked Prefill** (`scheduler.py:798-808`) | Stall-free scheduling: packs ongoing decodes first, then fills remaining token budget with chunked prefill tokens from the *head* prefill request | Equal-splitting a fixed step budget across *N* waiting prefills (`budget / N`) creates a processor-sharing convoy that delays *every* request's TTFT. Sequential head-first chunking scaled by decode load protects both decode ITL and head-of-line TTFT |
+| **Sarathi-Serve** (Agrawal et al., USENIX OSDI 2024, `arXiv:2403.02310`) & **vLLM V1 Chunked Prefill** | Stall-free scheduling: packs ongoing decodes first, then fills remaining token budget with chunked prefill tokens from the head prefill request | Equal-splitting step budgets (`budget / N`) creates a processor-sharing convoy that regresses TTFT (`EXP-07`, `EXP-10`). Decode-first sequential chunking protects both ITL and TTFT |
 
 ---
 
-## 3. Agentic DAG Scheduling & Multi-Turn Retention
+## 3. Agentic DAG Scheduling, Workflow State & Multi-Turn Retention
 
 | System / Paper | Core Mechanism | Relationship to `agent-infer` |
 |---|---|---|
-| **Parrot** (Lin et al., OSDI 2024) | *Semantic Variables* expose application-level data-flow DAGs to the cluster serving engine | Pioneered exposing agent DAGs to LLM serving; `agent-infer` exposes optional REST/HTTP metadata (`dependency_ids`, `parent_request_id`, `deadline_ms`, `expected_followup`) compatible with standard OpenAI clients |
-| **Autellix** (Luo et al., 2025) | Program-level scheduling (`PLAS` / `ATLAS`) tracking cumulative service across multi-step agent programs | Demonstrated that program/critical-path scheduling beats request-level FCFS on agent makespan; `agent-infer` adapts critical-path DP + deadline slack into an in-process Rust scheduler |
-| **Continuum** (2025) | Selective KV pinning / TTL across tool-execution pauses in multi-turn agents | Motivated `agent-infer`'s `predictive_retention_bonus` protecting parent prefixes while dependent subagents or follow-ups are pending |
-| **Single-Flight / Request Coalescing** (Distributed systems & serving gateways) | Collapses identical in-flight cache-miss requests onto a single leader computation | Classic gateway pattern for *identical full outputs*; `agent-infer` applies coalescing at the **shared block-aligned KV-prefix level** (`InFlightPrefixTracker`) so requests with *different* suffixes or sampling parameters still share prefill work |
+| **Parrot** (Lin et al., USENIX OSDI 2024, `arXiv:2405.19888`, `microsoft/ParrotServe`) | *Semantic Variables* expose application-level data-flow DAGs to the cluster manager (`ServeCore`) | Pioneered exposing agent dataflow DAGs to LLM serving; `agent-infer` uses standard OpenAI JSON/HTTP with optional `agent_metadata` (`dependency_ids`, `deadline_ms`, `expected_followup`) |
+| **Autellix** (Luo et al., Feb 2025, `arXiv:2502.13965`) | Program-level scheduling (`PLAS` / `ATLAS`) preempting/prioritizing calls using cumulative service time | Showed program-level scheduling beats request-level FCFS on agent makespan; `agent-infer` combines critical-path DP with fan-out leader promotion |
+| **KVFlow** (Pan et al., Jul 2025, `arXiv:2507.07400`) | Agent Step Graph + `steps-to-execution` eviction priorities + background CPU->GPU KV prefetching | Outperforms backward-looking LRU on recurring agent workflows (extended on SGLang) |
+| **Continuum** (Li et al., Nov 2025, `arXiv:2511.02230`, `vllm-continuum`) | Selective KV-Cache Time-to-Live (`TTL`) pinning across external tool calls + program-level FCFS | Models tool-pause durations to keep KV resident without deadlocks; avoids multi-turn prefill bubbles |
+| **TOPAS** (Ni et al., Aug 2026, `arXiv:2608.25523`) | Workflow-aware prefix-state scheduler jointly optimizing prefix retention vs. batch concurrency + aging | Directly related to our Phase 4 cost model: unifies remaining workflow path, reuse value, and preemption cost inside SGLang |
+| **CacheScout** (Zhang et al., `arXiv:2608.14624` / `arXiv:2605.27744`) | Policy-driven agent runtime layer learning online transition matrices for survival eviction & prefetching | Validates separating workflow-aware KV policies into a modular runtime layer above serving engines (aligned with our Phase 5 integration) |
 
 ---
 
 ## 4. Honest Positioning of `agent-infer`'s Contribution
 
-We do **not** claim to have invented radix trees (SGLang), paged KV blocks (vLLM), stall-free chunked prefill (Sarathi-Serve), DAG-aware LLM scheduling (Parrot/Autellix), or single-flight coalescing.
+We do **not** claim to have invented radix trees (SGLang), paged KV blocks (vLLM), stall-free chunked prefill (Sarathi-Serve), DAG-aware LLM scheduling (Parrot/Autellix), workflow eviction/TTL (KVFlow/Continuum/TOPAS/CacheScout), or single-flight coalescing.
 
-Our specific systems contribution in this codebase is the **integration and empirical evaluation in a zero-Python Rust runtime** of:
-1. **In-flight prefix coalescing with mid-prefill radix checkpointing and dynamic cost-benefit gating**: Detects shared block-aligned prefixes among co-arriving and in-flight requests within strict `CacheNamespaceKey` isolation, gates admission using a leader-progress vs. remaining-work cost model + deadline slack guard, checkpoints shared KV blocks into `RadixCache` immediately as the leader crosses `shared_len` (without waiting for the leader's full prompt or decode phase to finish), and handles leader cancellation/preemption via deterministic follower promotion.
-2. **Adaptive sequential prefill chunking**: Replaces our earlier `budget / eligible_count` equal-split convoy bug with decode-first scheduling and load-scaled sequential prefill chunking.
-3. **Adaptive Critical-Path + Prefix Coalescing**: Elects coalescing leaders by critical-path urgency and boosts leader priority proportional to waiting follower fan-out so unblocking shared prefixes accelerates entire agent subtrees.
+Our concrete engineering and research goals—evaluated empirically in [EXP-06](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-06_inflight_prefix_coalescing.md)–[EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md) and classified in [NOVELTY_MATRIX.md](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/NOVELTY_MATRIX.md)—are:
+1. **Stateful Online In-Flight Prefix Coalescing (`Reserved -> Computing -> Ready -> Failed/Evicted`)**: Dynamically attaching concurrent partial-prefix arrivals to a single leader under strict `CacheNamespaceKey` isolation, checkpointing KV blocks as the shared prefix completes, and handling leader cancellation/preemption failover.
+2. **Hardware-Calibrated Cost-Aware Agent Scheduling**: Replacing uncalibrated heuristics with an interpretable latency/throughput cost model verified on real GPU backends rather than simulated delays alone.
+3. **Engine-Agnostic Validation**: Demonstrating scheduling gains independently of Rust vs. Python control-plane overhead by integrating and benchmarking against an optimized production backend (Phase 5).
