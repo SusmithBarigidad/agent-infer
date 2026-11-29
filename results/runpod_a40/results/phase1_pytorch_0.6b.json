@@ -1,0 +1,115 @@
+{
+  "model": "Qwen/Qwen3-0.6B",
+  "dtype": "bfloat16",
+  "load_ms": 14497.2,
+  "peak_vram_mib": 1160.8,
+  "prefill_tok_s": {
+    "mean": 889.96,
+    "ci95": 224.77
+  },
+  "decode_tok_s": {
+    "mean": 30.6,
+    "ci95": 9.14
+  },
+  "ttft_ms": {
+    "mean": 34.31,
+    "ci95": 8.31
+  },
+  "tpot_ms": {
+    "mean": 33.25,
+    "ci95": 9.61
+  },
+  "transcripts": [
+    {
+      "label": "factual_qa",
+      "prompt_tokens": 25,
+      "output_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374,
+        12095,
+        13,
+        151645
+      ],
+      "output_text": "The capital of France is Paris."
+    },
+    {
+      "label": "arithmetic",
+      "prompt_tokens": 29,
+      "output_ids": [
+        1249,
+        12564,
+        400,
+        220,
+        16,
+        22,
+        1124,
+        15136,
+        220,
+        17,
+        18,
+        400,
+        3019,
+        553,
+        3019,
+        1447,
+        16,
+        13,
+        3070,
+        22524,
+        1495,
+        279,
+        46444,
+        334,
+        510,
+        256,
+        400,
+        25046,
+        256,
+        220,
+        16,
+        22
+      ],
+      "output_text": "To compute $ 17 \\times 23 $ step by step:\n\n1. **Break down the multiplication**:\n   $$\n   17"
+    },
+    {
+      "label": "rust_code",
+      "prompt_tokens": 37,
+      "output_ids": [
+        73594,
+        35788,
+        198,
+        8822,
+        912,
+        2877,
+        25,
+        600,
+        18,
+        17,
+        11,
+        293,
+        25,
+        600,
+        18,
+        17,
+        8,
+        1464,
+        600,
+        18,
+        17,
+        341,
+        262,
+        264,
+        488,
+        293,
+        198,
+        532,
+        73594,
+        151645
+      ],
+      "output_text": "```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```"
+    }
+  ]
+}

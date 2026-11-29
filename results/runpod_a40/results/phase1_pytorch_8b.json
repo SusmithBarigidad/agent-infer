@@ -1,0 +1,117 @@
+{
+  "model": "Qwen/Qwen3-8B",
+  "dtype": "bfloat16",
+  "load_ms": 54164.2,
+  "peak_vram_mib": 15649.7,
+  "prefill_tok_s": {
+    "mean": 776.24,
+    "ci95": 47.51
+  },
+  "decode_tok_s": {
+    "mean": 27.66,
+    "ci95": 2.6
+  },
+  "ttft_ms": {
+    "mean": 39.09,
+    "ci95": 2.43
+  },
+  "tpot_ms": {
+    "mean": 36.24,
+    "ci95": 4.15
+  },
+  "transcripts": [
+    {
+      "label": "factual_qa",
+      "prompt_tokens": 25,
+      "output_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374,
+        12095,
+        13,
+        151645
+      ],
+      "output_text": "The capital of France is Paris."
+    },
+    {
+      "label": "arithmetic",
+      "prompt_tokens": 29,
+      "output_ids": [
+        1654,
+        525,
+        4588,
+        311,
+        12564,
+        1447,
+        14085,
+        198,
+        16,
+        22,
+        1124,
+        15136,
+        220,
+        17,
+        18,
+        198,
+        14085,
+        271,
+        14374,
+        14822,
+        220,
+        16,
+        25,
+        15623,
+        1495,
+        279,
+        46444,
+        198,
+        1654,
+        646,
+        990,
+        279
+      ],
+      "output_text": "We are asked to compute:\n\n$$\n17 \\times 23\n$$\n\n### Step 1: Break down the multiplication\nWe can use the"
+    },
+    {
+      "label": "rust_code",
+      "prompt_tokens": 37,
+      "output_ids": [
+        39814,
+        0,
+        5692,
+        594,
+        264,
+        63594,
+        33789,
+        729,
+        429,
+        11367,
+        1378,
+        25780,
+        1447,
+        73594,
+        35788,
+        198,
+        8822,
+        912,
+        2877,
+        25,
+        600,
+        18,
+        17,
+        11,
+        293,
+        25,
+        600,
+        18,
+        17,
+        8,
+        1464,
+        600
+      ],
+      "output_text": "Sure! Here's a concise Rust function that adds two integers:\n\n```rust\nfn add(a: i32, b: i32) -> i"
+    }
+  ]
+}

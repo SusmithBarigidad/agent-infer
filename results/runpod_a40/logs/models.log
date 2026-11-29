@@ -1,0 +1,169 @@
++ export UV_CACHE_DIR=/workspace/uv-cache
++ UV_CACHE_DIR=/workspace/uv-cache
++ export HF_HOME=/workspace/hf
++ HF_HOME=/workspace/hf
++ uv venv --system-site-packages /workspace/venv-ref
+Using CPython 3.12.3 interpreter at: /usr/local/bin/python
+Creating virtual environment at: /workspace/venv-ref
+Activate with: source /workspace/venv-ref/bin/activate
++ uv pip install --python /workspace/venv-ref/bin/python huggingface_hub transformers accelerate
+Using Python 3.12.3 environment at: /workspace/venv-ref
+Resolved 59 packages in 664ms
+Downloading networkx (2.0MiB)
+Downloading torch (514.2MiB)
+Downloading nvidia-cublas (386.1MiB)
+Downloading nvidia-cuda-runtime (2.2MiB)
+Downloading nvidia-cusolver (217.4MiB)
+Downloading nvidia-cufft (208.1MiB)
+Downloading nvidia-cuda-cccl (3.9MiB)
+Downloading nvidia-cusparse (144.0MiB)
+Downloading nvidia-cuda-cupti (11.4MiB)
+Downloading nvidia-nvshmem-cu13 (129.1MiB)
+Downloading nvidia-cusparselt-cu13 (162.3MiB)
+Downloading sympy (6.0MiB)
+Downloading hf-xet (4.1MiB)
+Downloading nvidia-nccl-cu13 (206.0MiB)
+Downloading nvidia-cuda-nvrtc (44.8MiB)
+Downloading tokenizers (3.2MiB)
+Downloading triton (272.4MiB)
+Downloading numpy (15.0MiB)
+Downloading pydantic-core (2.2MiB)
+Downloading pygments (1.2MiB)
+Downloading transformers (12.9MiB)
+Downloading nvidia-cudnn-cu13 (495.1MiB)
+Downloading nvidia-cufile (1.3MiB)
+Downloading nvidia-nvjitlink (44.5MiB)
+Downloading cuda-bindings (8.0MiB)
+ Downloading nvidia-cufile
+ Downloading pydantic-core
+ Downloading nvidia-cuda-runtime
+ Downloading pygments
+ Downloading tokenizers
+ Downloading networkx
+ Downloading hf-xet
+ Downloading cuda-bindings
+ Downloading sympy
+ Downloading nvidia-cuda-cupti
+ Downloading numpy
+ Downloading nvidia-cuda-cccl
+ Downloading nvidia-cuda-nvrtc
+ Downloading nvidia-nvjitlink
+ Downloading transformers
+ Downloading nvidia-nvshmem-cu13
+ Downloading nvidia-cusparse
+ Downloading nvidia-cusparselt-cu13
+ Downloading nvidia-nccl-cu13
+ Downloading nvidia-cufft
+ Downloading nvidia-cusolver
+ Downloading nvidia-cublas
+ Downloading nvidia-cudnn-cu13
+ Downloading triton
+ Downloading torch
+Prepared 59 packages in 2m 33s
+Installed 59 packages in 20.72s
+ + accelerate==1.16.0
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anyio==4.16.0
+ + click==8.5.1
+ + cuda-bindings==13.5.0
+ + cuda-pathfinder==1.9.1
+ + cuda-toolkit==13.2.2
+ + filelock==4.3.2
+ + fsspec==2026.9.0
+ + h11==0.16.0
+ + hf-xet==1.8.0
+ + httpcore2==2.16.2
+ + httpx2==2.16.2
+ + huggingface-hub==2.5.0
+ + idna==3.20
+ + jinja2==3.1.6
+ + markdown-it-py==4.3.0
+ + markupsafe==3.0.4
+ + mdurl==0.1.2
+ + mpmath==1.3.0
+ + networkx==3.7
+ + numpy==2.5.5
+ + nvidia-cublas==13.4.1.3
+ + nvidia-cuda-cccl==13.3.5.0.6
+ + nvidia-cuda-cupti==13.2.86
+ + nvidia-cuda-nvrtc==13.2.86
+ + nvidia-cuda-runtime==13.2.86
+ + nvidia-cudnn-cu13==9.26.0.51
+ + nvidia-cufft==12.2.0.57
+ + nvidia-cufile==1.17.1.22
+ + nvidia-cusolver==12.2.0.11
+ + nvidia-cusparse==12.7.10.12
+ + nvidia-cusparselt-cu13==0.8.1
+ + nvidia-nccl-cu13==2.30.7
+ + nvidia-nvjitlink==13.5.37
+ + nvidia-nvshmem-cu13==3.7.2
+ + nvidia-nvtx==13.2.86
+ + packaging==26.4
+ + psutil==7.2.2
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pygments==2.21.0
+ + pyyaml==6.0.4
+ + regex==2026.11.25
+ + rich==15.0.0
+ + safetensors==0.8.0
+ + setuptools==84.2.1
+ + shellingham==1.5.4
+ + sympy==1.14.0
+ + tokenizers==0.23.3
+ + torch==2.15.0
+ + tqdm==4.70.1
+ + transformers==5.24.1
+ + triton==3.9.0
+ + truststore==0.10.5
+ + typer==0.29.3
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
++ /workspace/venv-ref/bin/python -
+Downloading Qwen/Qwen3-0.6B -> /workspace/models/qwen3-0.6b
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 6 files:  17%|█▋        | 1/6 [00:00<00:01,  3.36it/s]Fetching 6 files:  50%|█████     | 3/6 [00:00<00:00,  7.59it/s]Fetching 6 files:  83%|████████▎ | 5/6 [00:01<00:00,  2.83it/s]Fetching 6 files: 100%|██████████| 6/6 [00:05<00:00,  1.26s/it]Fetching 6 files: 100%|██████████| 6/6 [00:05<00:00,  1.14it/s]
+Downloading Qwen/Qwen3-4B -> /workspace/models/qwen3-4b
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files:  11%|█         | 1/9 [00:00<00:01,  4.12it/s]Fetching 9 files:  22%|██▏       | 2/9 [00:00<00:01,  5.54it/s]Fetching 9 files:  56%|█████▌    | 5/9 [00:00<00:00, 11.32it/s]Fetching 9 files:  78%|███████▊  | 7/9 [00:01<00:00,  2.98it/s]Fetching 9 files:  89%|████████▉ | 8/9 [00:10<00:02,  2.18s/it]Fetching 9 files: 100%|██████████| 9/9 [00:11<00:00,  1.80s/it]Fetching 9 files: 100%|██████████| 9/9 [00:11<00:00,  1.23s/it]
+Downloading Qwen/Qwen3-8B -> /workspace/models/qwen3-8b
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s]Fetching 11 files:   9%|▉         | 1/11 [00:00<00:03,  2.81it/s]Fetching 11 files:  36%|███▋      | 4/11 [00:00<00:01,  6.98it/s]Fetching 11 files:  45%|████▌     | 5/11 [00:00<00:00,  7.39it/s]Fetching 11 files:  55%|█████▍    | 6/11 [00:06<00:08,  1.62s/it]Fetching 11 files:  64%|██████▎   | 7/11 [00:09<00:08,  2.11s/it]Fetching 11 files:  73%|███████▎  | 8/11 [00:18<00:12,  4.26s/it]Fetching 11 files:  82%|████████▏ | 9/11 [00:21<00:07,  3.64s/it]Fetching 11 files:  82%|████████▏ | 9/11 [00:24<00:05,  2.69s/it]
+Traceback (most recent call last):
+  File "<stdin>", line 8, in <module>
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py", line 89, in _inner_fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/utils/_http.py", line 277, in _inner
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/_snapshot_download.py", line 545, in snapshot_download
+    hf_thread_map(
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/utils/tqdm.py", line 441, in hf_thread_map
+    results[future_to_index[future]] = future.result()
+                                       ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/_snapshot_download.py", line 525, in _inner_hf_hub_download
+    hf_hub_download(  # type: ignore
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py", line 89, in _inner_fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/utils/_http.py", line 277, in _inner
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 1027, in hf_hub_download
+    return _hf_hub_download_to_local_dir(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 1520, in _hf_hub_download_to_local_dir
+    _download_to_tmp_and_move(
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 2034, in _download_to_tmp_and_move
+    xet_get(
+  File "/workspace/venv-ref/lib/python3.12/site-packages/huggingface_hub/file_download.py", line 590, in xet_get
+    with session.new_file_download_group(
+RuntimeError: Task error: File reconstruction error: IO Error: Disk quota exceeded (os error 122)

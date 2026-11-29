@@ -1,0 +1,117 @@
+{
+  "model": "Qwen/Qwen3-4B",
+  "dtype": "bfloat16",
+  "load_ms": 41437.7,
+  "peak_vram_mib": 7751.5,
+  "prefill_tok_s": {
+    "mean": 850.51,
+    "ci95": 162.56
+  },
+  "decode_tok_s": {
+    "mean": 29.65,
+    "ci95": 4.15
+  },
+  "ttft_ms": {
+    "mean": 35.81,
+    "ci95": 7.16
+  },
+  "tpot_ms": {
+    "mean": 34.08,
+    "ci95": 5.59
+  },
+  "transcripts": [
+    {
+      "label": "factual_qa",
+      "prompt_tokens": 25,
+      "output_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374,
+        12095,
+        13,
+        151645
+      ],
+      "output_text": "The capital of France is Paris."
+    },
+    {
+      "label": "arithmetic",
+      "prompt_tokens": 29,
+      "output_ids": [
+        39814,
+        0,
+        6771,
+        594,
+        12564,
+        400,
+        220,
+        16,
+        22,
+        1124,
+        15136,
+        220,
+        17,
+        18,
+        400,
+        3019,
+        553,
+        3019,
+        382,
+        14374,
+        14822,
+        220,
+        16,
+        25,
+        15623,
+        1495,
+        279,
+        46444,
+        198,
+        1654,
+        646,
+        990
+      ],
+      "output_text": "Sure! Let's compute $ 17 \\times 23 $ step by step.\n\n### Step 1: Break down the multiplication\nWe can use"
+    },
+    {
+      "label": "rust_code",
+      "prompt_tokens": 37,
+      "output_ids": [
+        39814,
+        0,
+        5692,
+        594,
+        264,
+        63594,
+        33789,
+        729,
+        369,
+        7842,
+        1378,
+        25780,
+        1447,
+        73594,
+        35788,
+        198,
+        8822,
+        912,
+        2877,
+        25,
+        600,
+        18,
+        17,
+        11,
+        293,
+        25,
+        600,
+        18,
+        17,
+        8,
+        1464,
+        600
+      ],
+      "output_text": "Sure! Here's a concise Rust function for adding two integers:\n\n```rust\nfn add(a: i32, b: i32) -> i"
+    }
+  ]
+}

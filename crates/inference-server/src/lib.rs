@@ -76,6 +76,13 @@ pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
 
     let tokenizer: Arc<dyn Tokenizer> = if let Some(ref tok_path) = cfg.tokenizer_path {
         Arc::new(HfTokenizer::from_file(tok_path, None)?)
+    } else if let Some(ref wdir) = cfg.weights_dir {
+        let candidate = wdir.join("tokenizer.json");
+        if candidate.is_file() {
+            Arc::new(HfTokenizer::from_file(candidate, None)?)
+        } else {
+            Arc::new(FastByteTokenizer::new())
+        }
     } else {
         Arc::new(FastByteTokenizer::new())
     };

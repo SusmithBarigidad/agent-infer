@@ -1,0 +1,29 @@
+=== Pretrained Qwen/Qwen3-0.6B Validation (device=cuda, dtype=BF16, load_ms=7892.0) ===
+Incremental KV vs Full Prefill (Prompt 1, 25 toks): max_abs_diff=0.437500, argmax_match=true
+
+--- Prompt 1: factual_qa (25 input toks, 8 output toks) ---
+USER: What is the capital of France? Answer in one short sentence.
+OUTPUT: The capital of France is Paris.
+OUTPUT_IDS: [785, 6722, 315, 9625, 374, 12095, 13, 151645]
+
+--- Prompt 2: arithmetic (29 input toks, 32 output toks) ---
+USER: Compute 17 * 23 step by step and give the final integer.
+OUTPUT: To compute $ 17 \times 23 $ step by step:\n\n1. **Break down the multiplication**:\n   $$\n   17
+OUTPUT_IDS: [1249, 12564, 400, 220, 16, 22, 1124, 15136, 220, 17, 18, 400, 3019, 553, 3019, 1447, 16, 13, 3070, 22524, 1495, 279, 46444, 334, 510, 256, 400, 25046, 256, 220, 16, 22]
+
+--- Prompt 3: rust_code (37 input toks, 30 output toks) ---
+USER: Write a concise Rust function `fn add(a: i32, b: i32) -> i32`.
+OUTPUT: ```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```
+OUTPUT_IDS: [73594, 35788, 198, 8822, 912, 2877, 25, 600, 18, 17, 11, 293, 25, 600, 18, 17, 8, 1464, 600, 18, 17, 341, 262, 264, 488, 293, 198, 532, 73594, 151645]
+Trial 1: prefill=3775.01 tok/s, decode=146.74 tok/s, mean_ttft=8.04 ms, mean_tpot=6.77 ms
+Trial 2: prefill=3815.39 tok/s, decode=149.94 tok/s, mean_ttft=7.95 ms, mean_tpot=6.70 ms
+Trial 3: prefill=3859.40 tok/s, decode=152.84 tok/s, mean_ttft=7.86 ms, mean_tpot=6.54 ms
+
+SUMMARY (cuda | BF16 | 3 trials): Prefill=3816.60 ± 104.86 tok/s | Decode=149.84 ± 7.59 tok/s | TTFT=7.95 ± 0.22 ms | TPOT=6.67 ± 0.29 ms
+
+=== CPU (F32) vs cuda (BF16) Cross-Device Equivalence ===
+Prompt 1 Prefill Logit max_abs_diff = 0.40213
+Prompt 1 (factual_qa): token_match=8/8 | CPU="The capital of France is Paris." | TARGET="The capital of France is Paris."
+Prompt 2 (arithmetic): token_match=32/32 | CPU="To compute $ 17 \times 23 $ step by step:\n\n1. **Break down the multiplication**:\n   $$\n   17" | TARGET="To compute $ 17 \times 23 $ step by step:\n\n1. **Break down the multiplication**:\n   $$\n   17"
+Prompt 3 (rust_code): token_match=30/30 | CPU="```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```" | TARGET="```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```"
+OVERALL GREEDY TOKEN AGREEMENT: 70/70 (100.0%)

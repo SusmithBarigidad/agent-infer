@@ -1,0 +1,1078 @@
+{
+  "engine": "agent-infer",
+  "url": "http://127.0.0.1:8080",
+  "model": "Qwen/Qwen3-0.6B",
+  "suite": "all",
+  "timestamp_utc": "2026-11-29T21:25:20Z",
+  "workloads": {
+    "correctness": [
+      {
+        "label": "factual_qa",
+        "prompt": "What is the capital of France? Answer in one short sentence.",
+        "status": 200,
+        "ttft_ms": 29.82433303259313,
+        "tpot_ms": 7.966505324778457,
+        "itls_ms": [
+          8.319398039020598,
+          7.882548961788416,
+          7.936313981190324,
+          8.001439040526748,
+          7.831063005141914,
+          7.828268921002746
+        ],
+        "e2e_ms": 85.78252699226141,
+        "chunks": 7,
+        "text": "The capital of France is Paris."
+      },
+      {
+        "label": "arithmetic",
+        "prompt": "Compute 17 * 23 step by step and state the final integer.",
+        "status": 200,
+        "ttft_ms": 14.090941054746509,
+        "tpot_ms": 7.760904697952644,
+        "itls_ms": [
+          7.711639977060258,
+          7.6218979666009545,
+          7.6873570214957,
+          7.979715941473842,
+          7.769400021061301,
+          7.9253100557252765,
+          7.801490952260792,
+          7.764554000459611,
+          7.651229971088469,
+          8.038409985601902,
+          7.507696049287915,
+          7.747160037979484,
+          7.678156020119786,
+          7.661404903046787,
+          7.748609990812838,
+          7.762741064652801,
+          7.753805024549365,
+          7.784946938045323,
+          7.846771040931344,
+          7.732694037258625,
+          7.722455891780555,
+          7.8960510436445475,
+          7.841865066438913,
+          7.6746169943362474,
+          7.720967987552285,
+          7.664355915039778,
+          7.733227103017271,
+          7.7609289437532425,
+          8.176962961442769,
+          7.940824027173221,
+          7.6190970139577985,
+          7.83097802195698,
+          7.602990022860467,
+          7.541493978351355,
+          8.360193925909698,
+          7.7764460584148765,
+          7.616147049702704,
+          7.674907916225493,
+          7.6702970545738935,
+          7.69909902010113,
+          8.005571900866926,
+          7.819733000360429,
+          7.663587108254433,
+          7.631631917320192,
+          7.686392054893076,
+          7.970981998369098,
+          7.426786934956908,
+          7.649758015759289,
+          7.813347969204187,
+          7.702523027546704,
+          7.679847069084644,
+          7.696865010075271,
+          7.721982896327972,
+          7.609379012137651,
+          7.6910360949113965,
+          7.650072919204831,
+          7.658777059987187,
+          7.9356599599123,
+          7.550730020739138,
+          7.726909010671079,
+          7.692958926782012,
+          8.460150100290775,
+          7.793416967615485
+        ],
+        "e2e_ms": 503.0674940207973,
+        "chunks": 64,
+        "text": "To compute $ 17 \\times 23 $ step by step:\n\n1. Break down the multiplication:\n   $$\n   17 \\times 23 = 17 \\times (20 + 3) = (17 \\times 20) + (17 \\times"
+      },
+      {
+        "label": "rust_code",
+        "prompt": "Write a concise Rust function `fn add(a: i32, b: i32) -> i32`.",
+        "status": 200,
+        "ttft_ms": 14.703167951665819,
+        "tpot_ms": 7.705302680343656,
+        "itls_ms": [
+          7.986705983057618,
+          7.54853303078562,
+          7.658372982405126,
+          7.581521989777684,
+          7.801135070621967,
+          7.7698929235339165,
+          7.947738980874419,
+          7.671109051443636,
+          7.652012049220502,
+          7.583879982121289,
+          7.920871023088694,
+          7.660884992219508,
+          7.7444149646908045,
+          7.6041159918531775,
+          7.6504519674927,
+          7.510691997595131,
+          7.818541023880243,
+          7.7862420585006475,
+          7.668572943657637,
+          7.5629850616678596,
+          7.670592982321978,
+          7.5764579232782125,
+          7.58250302169472,
+          8.192342007532716,
+          7.624506019055843,
+          7.63827096670866,
+          7.623292971402407,
+          7.71183508913964
+        ],
+        "e2e_ms": 238.05002693552524,
+        "chunks": 29,
+        "text": "```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```"
+      },
+      {
+        "label": "json_schema",
+        "prompt": "Return compact JSON with keys `language`=\"rust\" and `zero_python`=true.",
+        "status": 200,
+        "ttft_ms": 13.858344056643546,
+        "tpot_ms": 7.66103899743604,
+        "itls_ms": [
+          7.5766550144180655,
+          7.502685999497771,
+          7.616866962052882,
+          7.596333976835012,
+          8.03467899095267,
+          7.621877011843026,
+          7.593980059027672,
+          7.574375020340085,
+          7.879718905314803,
+          7.528331014327705,
+          7.810964016243815,
+          7.64767499640584,
+          7.599094067700207,
+          7.565720938146114,
+          7.579836994409561,
+          7.668905076570809,
+          7.609936990775168,
+          8.142801932990551,
+          7.409302983433008
+        ],
+        "e2e_ms": 167.11885202676058,
+        "chunks": 20,
+        "text": "```json\n{\n  \"language\": \"rust\",\n  \"zero_python\": true\n}\n```"
+      },
+      {
+        "label": "kv_concept",
+        "prompt": "In one sentence, what is KV-cache paging in LLM inference?",
+        "status": 200,
+        "ttft_ms": 12.756702955812216,
+        "tpot_ms": 7.718000609083506,
+        "itls_ms": [
+          7.668811944313347,
+          8.082986110821366,
+          7.742726942524314,
+          7.700897054746747,
+          7.674742955714464,
+          7.623684010468423,
+          7.9032189678400755,
+          7.754308986477554,
+          7.57307605817914,
+          7.564379018731415,
+          7.629146915860474,
+          7.562992046587169,
+          7.602322963066399,
+          7.850488997064531,
+          7.6180120231583714,
+          7.643586955964565,
+          7.627476006746292,
+          7.714316016063094,
+          7.682860014028847,
+          8.342750952579081,
+          7.614381029270589,
+          7.647657068446279,
+          7.865329971536994,
+          7.618336006999016,
+          7.630139938555658,
+          7.719281013123691,
+          8.106106077320874,
+          8.010947960428894,
+          7.376095047220588,
+          7.75940390303731,
+          7.519629085436463,
+          7.742375950329006,
+          7.881397032178938,
+          7.681548013351858,
+          7.775959908030927,
+          7.955256034620106,
+          7.127637043595314,
+          7.919788942672312,
+          8.118674042634666,
+          7.504182984121144,
+          7.676983019337058,
+          7.630050997249782,
+          7.654212997294962,
+          7.433273014612496,
+          7.8037240309640765,
+          7.692871964536607
+        ],
+        "e2e_ms": 375.46397594269365,
+        "chunks": 47,
+        "text": "KV-cache paging is a technique used in large language models (LLMs) to optimize inference by caching the key-value pairs (KV) from the previous model's knowledge in memory, reducing the need to recompute them during subsequent queries."
+      }
+    ],
+    "cold_concurrency_c1": {
+      "requests": 1,
+      "ok": 1,
+      "wall_ms": 272.74,
+      "rps": 3.67,
+      "total_output_chunks": 30,
+      "output_chunks_per_s": 109.99,
+      "ttft_ms": {
+        "count": 1,
+        "mean": 35.403,
+        "ci95": 0.0,
+        "p50": 35.403,
+        "p95": 35.403,
+        "p99": 35.403
+      },
+      "tpot_ms": {
+        "count": 1,
+        "mean": 7.902,
+        "ci95": 0.0,
+        "p50": 7.902,
+        "p95": 7.902,
+        "p99": 7.902
+      },
+      "e2e_ms": {
+        "count": 1,
+        "mean": 272.393,
+        "ci95": 0.0,
+        "p50": 272.393,
+        "p95": 272.393,
+        "p99": 272.393
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 70.0,
+        "gpu_util_peak_pct": 70.0,
+        "vram_used_mean_mib": 8683.0,
+        "vram_used_peak_mib": 8683.0,
+        "power_mean_w": 147.5
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 321,
+        "prefill_tokens_computed_total": 321,
+        "redundant_prefill_tokens_total": 0,
+        "generated_tokens_total": 31,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 1,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "requests_completed": 1,
+        "scheduler_step_us": {
+          "count": 206,
+          "max_us": 128,
+          "mean_us": 11.048543689320386,
+          "min_us": 1,
+          "p50_us": 7,
+          "p95_us": 40,
+          "p99_us": 70
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a capacity of 64, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c8": {
+      "requests": 8,
+      "ok": 8,
+      "wall_ms": 1335.39,
+      "rps": 5.99,
+      "total_output_chunks": 222,
+      "output_chunks_per_s": 166.24,
+      "ttft_ms": {
+        "count": 8,
+        "mean": 182.0,
+        "ci95": 52.37,
+        "p50": 195.797,
+        "p95": 249.616,
+        "p99": 249.616
+      },
+      "tpot_ms": {
+        "count": 8,
+        "mean": 40.609,
+        "ci95": 1.694,
+        "p50": 40.565,
+        "p95": 45.215,
+        "p99": 45.215
+      },
+      "e2e_ms": {
+        "count": 8,
+        "mean": 1296.28,
+        "ci95": 22.583,
+        "p50": 1288.329,
+        "p95": 1333.081,
+        "p99": 1333.081
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 3,
+        "gpu_util_mean_pct": 46.33,
+        "gpu_util_peak_pct": 71.0,
+        "vram_used_mean_mib": 8747.0,
+        "vram_used_peak_mib": 8779.0,
+        "power_mean_w": 139.8
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 2568,
+        "prefill_tokens_computed_total": 2568,
+        "redundant_prefill_tokens_total": 128,
+        "generated_tokens_total": 230,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 8,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "requests_completed": 8,
+        "scheduler_step_us": {
+          "count": 238,
+          "max_us": 175,
+          "mean_us": 15.436974789915968,
+          "min_us": 1,
+          "p50_us": 8,
+          "p95_us": 56,
+          "p99_us": 121
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code defines a `schedule_step` function that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a `schedule_step` function that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 3013.48,
+      "rps": 5.31,
+      "total_output_chunks": 447,
+      "output_chunks_per_s": 148.33,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 330.962,
+        "ci95": 79.504,
+        "p50": 402.144,
+        "p95": 541.981,
+        "p99": 542.337
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 94.545,
+        "ci95": 2.625,
+        "p50": 94.921,
+        "p95": 99.354,
+        "p99": 102.044
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 2925.437,
+        "ci95": 34.155,
+        "p50": 2921.194,
+        "p95": 3004.596,
+        "p99": 3009.889
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 6,
+        "gpu_util_mean_pct": 53.67,
+        "gpu_util_peak_pct": 75.0,
+        "vram_used_mean_mib": 8832.3,
+        "vram_used_peak_mib": 8843.0,
+        "power_mean_w": 132.8
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 5158,
+        "prefill_tokens_computed_total": 5158,
+        "redundant_prefill_tokens_total": 256,
+        "generated_tokens_total": 463,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 16,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "requests_completed": 16,
+        "scheduler_step_us": {
+          "count": 272,
+          "max_us": 175,
+          "mean_us": 22.294117647058822,
+          "min_us": 1,
+          "p50_us": 9,
+          "p95_us": 69,
+          "p99_us": 147
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a capacity of 64, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 8128.23,
+      "rps": 3.94,
+      "total_output_chunks": 903,
+      "output_chunks_per_s": 111.09,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 761.289,
+        "ci95": 172.488,
+        "p50": 671.712,
+        "p95": 1634.732,
+        "p99": 1635.7
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 257.222,
+        "ci95": 4.449,
+        "p50": 261.605,
+        "p95": 271.264,
+        "p99": 271.333
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 7869.612,
+        "ci95": 89.433,
+        "p50": 7936.976,
+        "p95": 8112.857,
+        "p99": 8122.342
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 16,
+        "gpu_util_mean_pct": 53.44,
+        "gpu_util_peak_pct": 85.0,
+        "vram_used_mean_mib": 8843.0,
+        "vram_used_peak_mib": 8843.0,
+        "power_mean_w": 123.5
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 10326,
+        "prefill_tokens_computed_total": 10326,
+        "redundant_prefill_tokens_total": 512,
+        "generated_tokens_total": 935,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 32,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "requests_completed": 32,
+        "scheduler_step_us": {
+          "count": 309,
+          "max_us": 261,
+          "mean_us": 31.50485436893203,
+          "min_us": 1,
+          "p50_us": 11,
+          "p95_us": 112,
+          "p99_us": 187
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a capacity of 64, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c64": {
+      "requests": 64,
+      "ok": 64,
+      "wall_ms": 47824.64,
+      "rps": 1.34,
+      "total_output_chunks": 1794,
+      "output_chunks_per_s": 37.51,
+      "ttft_ms": {
+        "count": 64,
+        "mean": 2032.54,
+        "ci95": 460.44,
+        "p50": 1471.434,
+        "p95": 6778.827,
+        "p99": 6781.145
+      },
+      "tpot_ms": {
+        "count": 64,
+        "mean": 1645.887,
+        "ci95": 23.504,
+        "p50": 1652.143,
+        "p95": 1750.951,
+        "p99": 1751.07
+      },
+      "e2e_ms": {
+        "count": 64,
+        "mean": 46914.459,
+        "ci95": 310.378,
+        "p50": 47380.627,
+        "p95": 47799.015,
+        "p99": 47809.04
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 89,
+        "gpu_util_mean_pct": 21.11,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 8872.8,
+        "vram_used_peak_mib": 8875.0,
+        "power_mean_w": 101.9
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 20662,
+        "prefill_tokens_computed_total": 20662,
+        "redundant_prefill_tokens_total": 1008,
+        "generated_tokens_total": 1858,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 64,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "requests_completed": 64,
+        "scheduler_step_us": {
+          "count": 351,
+          "max_us": 745,
+          "mean_us": 55.52706552706554,
+          "min_us": 1,
+          "p50_us": 14,
+          "p95_us": 223,
+          "p99_us": 495
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a capacity of 64, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a capacity of 64, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "shared_prefix_burst_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 5992.07,
+      "rps": 2.67,
+      "total_output_chunks": 345,
+      "output_chunks_per_s": 57.58,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 1930.801,
+        "ci95": 583.347,
+        "p50": 1874.179,
+        "p95": 3511.094,
+        "p99": 3671.252
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 173.886,
+        "ci95": 18.629,
+        "p50": 176.496,
+        "p95": 218.01,
+        "p99": 226.693
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 5584.499,
+        "ci95": 199.383,
+        "p50": 5646.642,
+        "p95": 5977.467,
+        "p99": 5987.312
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 12,
+        "gpu_util_mean_pct": 95.0,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 8965.7,
+        "vram_used_peak_mib": 8971.0,
+        "power_mean_w": 194.9
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 24774,
+        "prefill_tokens_computed_total": 24774,
+        "redundant_prefill_tokens_total": 22800,
+        "generated_tokens_total": 361,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 16,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 14,
+        "coalesced_tokens_saved_total": 21280,
+        "requests_completed": 16,
+        "scheduler_step_us": {
+          "count": 389,
+          "max_us": 745,
+          "mean_us": 59.6966580976864,
+          "min_us": 1,
+          "p50_us": 19,
+          "p95_us": 222,
+          "p99_us": 495
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "This code snippet improves the scheduling logic by optimizing the batch size to 64 requests to ensure efficient memory usage and resource management.",
+        "This code snippet improves the efficiency of the `schedule_step` function by optimizing the batch creation process to minimize memory usage.",
+        "An improvement in the scheduling step that enhances tenant isolation and avoids starvation by optimizing token prefix reuse and DAG critical path analysis."
+      ]
+    },
+    "parallel_subagents_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 6668.29,
+      "rps": 2.4,
+      "total_output_chunks": 746,
+      "output_chunks_per_s": 111.87,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 1086.69,
+        "ci95": 322.856,
+        "p50": 1086.842,
+        "p95": 1793.942,
+        "p99": 2055.791
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 115.696,
+        "ci95": 5.42,
+        "p50": 115.806,
+        "p95": 128.081,
+        "p99": 128.98
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 6354.344,
+        "ci95": 281.954,
+        "p50": 6528.787,
+        "p95": 6645.203,
+        "p99": 6666.467
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 13,
+        "gpu_util_mean_pct": 88.38,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 8971.0,
+        "vram_used_peak_mib": 8971.0,
+        "power_mean_w": 182.2
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 16092,
+        "prefill_tokens_computed_total": 16092,
+        "redundant_prefill_tokens_total": 14656,
+        "generated_tokens_total": 747,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 16,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 14,
+        "coalesced_tokens_saved_total": 13664,
+        "requests_completed": 16,
+        "scheduler_step_us": {
+          "count": 447,
+          "max_us": 745,
+          "mean_us": 65.29082774049216,
+          "min_us": 1,
+          "p50_us": 38,
+          "p95_us": 244,
+          "p99_us": 495
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code provided contains multiple identical and redundant `schedule_step` function implementations. Each function calls `Batch::with_capacity(queue.len().min(64))`, which creates a batch of up to 64 requests. This repetition is likely",
+        "The code provided contains multiple identical function definitions for `schedule_step` that all call `Batch::with_capacity(queue.len().min(64))`. This repetition suggests a potential issue with the function's implementation or a pattern that needs to be",
+        "The code provided is a series of repeated function calls to `schedule_step` that all return a `Batch` object with a capacity of 64. This suggests that the function is being called multiple times, possibly for different purposes or with"
+      ]
+    },
+    "shared_prefix_burst_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 12506.77,
+      "rps": 2.56,
+      "total_output_chunks": 742,
+      "output_chunks_per_s": 59.33,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 4377.175,
+        "ci95": 973.77,
+        "p50": 4113.21,
+        "p95": 8579.888,
+        "p99": 9200.067
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 286.553,
+        "ci95": 28.017,
+        "p50": 324.573,
+        "p95": 371.929,
+        "p99": 375.173
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 10722.224,
+        "ci95": 507.111,
+        "p50": 11048.281,
+        "p95": 12466.297,
+        "p99": 12503.845
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 24,
+        "gpu_util_mean_pct": 93.29,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 8971.0,
+        "vram_used_peak_mib": 8971.0,
+        "power_mean_w": 199.1
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 49558,
+        "prefill_tokens_computed_total": 49558,
+        "redundant_prefill_tokens_total": 47136,
+        "generated_tokens_total": 774,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 32,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 30,
+        "coalesced_tokens_saved_total": 45600,
+        "requests_completed": 32,
+        "scheduler_step_us": {
+          "count": 503,
+          "max_us": 757,
+          "mean_us": 75.22862823061632,
+          "min_us": 1,
+          "p50_us": 49,
+          "p95_us": 261,
+          "p99_us": 495
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "This code snippet improves the scheduling logic by analyzing token prefix reuse, paged block tables, and DAG critical path weights to ensure efficient and secure tenant isolation.",
+        "This code snippet improves the scheduling logic by analyzing token prefix reuse, paged block tables, and DAG critical path weights to optimize resource allocation and prevent starvation.",
+        "An improvement in 1 sentence: \"Optimize the scheduling process by reducing the number of batches created while maintaining the required tenant isolation and resource allocation.\""
+      ]
+    },
+    "parallel_subagents_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 13476.9,
+      "rps": 2.37,
+      "total_output_chunks": 1454,
+      "output_chunks_per_s": 107.89,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 2390.947,
+        "ci95": 519.598,
+        "p50": 2412.654,
+        "p95": 4677.701,
+        "p99": 4913.916
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 225.217,
+        "ci95": 7.638,
+        "p50": 228.96,
+        "p95": 253.435,
+        "p99": 275.227
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 12350.734,
+        "ci95": 610.411,
+        "p50": 13056.907,
+        "p95": 13463.882,
+        "p99": 13472.505
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 25,
+        "gpu_util_mean_pct": 91.12,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 8971.0,
+        "vram_used_peak_mib": 8971.0,
+        "power_mean_w": 183.1
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 32204,
+        "prefill_tokens_computed_total": 32204,
+        "redundant_prefill_tokens_total": 30272,
+        "generated_tokens_total": 1458,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 32,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 30,
+        "coalesced_tokens_saved_total": 29280,
+        "requests_completed": 32,
+        "scheduler_step_us": {
+          "count": 569,
+          "max_us": 757,
+          "mean_us": 82.08963093145873,
+          "min_us": 1,
+          "p50_us": 55,
+          "p95_us": 273,
+          "p99_us": 495
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "The code provided contains multiple identical function definitions for `schedule_step` in the same context. Each function calls `Batch::with_capacity(queue.len().min(64))`, which creates a batch of requests with a capacity of 64",
+        "The code snippet shows repeated calls to `schedule_step` with identical parameters, which results in a **repetition error**. Each call creates a new `Batch` object with the same capacity and logic, leading to unnecessary overhead and potential performance",
+        "The code snippet shows repeated calls to `schedule_step` with identical parameters, which is likely a duplication or redundancy in the implementation. This can lead to unnecessary overhead or potential issues with the codebase.\n\n**Concisely, the error path"
+      ]
+    },
+    "sequential_agent_dag": {
+      "requests": 14,
+      "ok": 14,
+      "wall_ms": 4652.36,
+      "rps": 3.01,
+      "total_output_chunks": 448,
+      "output_chunks_per_s": 96.3,
+      "ttft_ms": {
+        "count": 14,
+        "mean": 382.001,
+        "ci95": 151.702,
+        "p50": 393.926,
+        "p95": 870.909,
+        "p99": 871.157
+      },
+      "tpot_ms": {
+        "count": 14,
+        "mean": 46.72,
+        "ci95": 11.877,
+        "p50": 52.726,
+        "p95": 70.971,
+        "p99": 72.493
+      },
+      "e2e_ms": {
+        "count": 14,
+        "mean": 1830.405,
+        "ci95": 442.455,
+        "p50": 2347.69,
+        "p95": 2505.624,
+        "p99": 2505.771
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 9,
+        "gpu_util_mean_pct": 95.33,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 8971.0,
+        "vram_used_peak_mib": 8971.0,
+        "power_mean_w": 192.4
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 14100,
+        "prefill_tokens_computed_total": 14100,
+        "redundant_prefill_tokens_total": 12704,
+        "generated_tokens_total": 448,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 14,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 8,
+        "coalesced_tokens_saved_total": 7808,
+        "requests_completed": 14,
+        "scheduler_step_us": {
+          "count": 704,
+          "max_us": 757,
+          "mean_us": 73.22159090909093,
+          "min_us": 1,
+          "p50_us": 44,
+          "p95_us": 262,
+          "p99_us": 383
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "- **Preserve strict tenant isolation across CacheNamespaceKey boundaries** and **avoid starvation** by ensuring the batch size is optimized for the DAG critical path.  \n",
+        "The code provided appears to be a series of duplicate and redundant `schedule_step` function implementations in the `Batch` struct. Each function calls `Batch::with",
+        "The code provided contains multiple identical implementations of the `schedule_step` function. Each time the function is called, it creates a `Batch` object with a capacity"
+      ]
+    },
+    "mixed_prefill_decode": {
+      "requests": 24,
+      "ok": 24,
+      "wall_ms": 4148.59,
+      "rps": 5.79,
+      "total_output_chunks": 521,
+      "output_chunks_per_s": 125.58,
+      "ttft_ms": {
+        "count": 24,
+        "mean": 743.092,
+        "ci95": 246.197,
+        "p50": 423.987,
+        "p95": 1635.786,
+        "p99": 2066.394
+      },
+      "tpot_ms": {
+        "count": 24,
+        "mean": 142.594,
+        "ci95": 9.892,
+        "p50": 155.618,
+        "p95": 160.285,
+        "p99": 162.282
+      },
+      "e2e_ms": {
+        "count": 24,
+        "mean": 3726.647,
+        "ci95": 117.601,
+        "p50": 3628.757,
+        "p95": 4108.52,
+        "p99": 4147.261
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 8,
+        "gpu_util_mean_pct": 80.25,
+        "gpu_util_peak_pct": 95.0,
+        "vram_used_mean_mib": 8971.0,
+        "vram_used_peak_mib": 8971.0,
+        "power_mean_w": 178.9
+      },
+      "telemetry_delta": {
+        "prompt_tokens_total": 13100,
+        "prefill_tokens_computed_total": 13100,
+        "redundant_prefill_tokens_total": 384,
+        "generated_tokens_total": 537,
+        "prefix_cache_hits": 0,
+        "prefix_cache_misses": 24,
+        "prefix_cached_tokens_reused": 0,
+        "coalesced_requests_total": 0,
+        "coalesced_tokens_saved_total": 0,
+        "requests_completed": 24,
+        "scheduler_step_us": {
+          "count": 737,
+          "max_us": 757,
+          "mean_us": 74.15332428765267,
+          "min_us": 1,
+          "p50_us": 48,
+          "p95_us": 262,
+          "p99_us": 383
+        },
+        "kv_pool_after": {
+          "bytes_total": 7516192768,
+          "bytes_used": 1835008,
+          "free_blocks": 4095,
+          "pinned_blocks": 0,
+          "shared_blocks": 0,
+          "total_blocks": 4096,
+          "used_blocks": 1,
+          "utilization": 0.000244140625
+        }
+      },
+      "sample_outputs": [
+        "- The code snippet shows repeated implementation of a `schedule_step` function that creates a batch of requests based on the queue",
+        "- The code demonstrates a batch scheduling mechanism that analyzes token prefix reuse, paged block tables, and DAG critical path weights",
+        "- The code snippet shows repeated implementation of a `schedule_step` function that creates a batch of requests based on the queue"
+      ]
+    }
+  }
+}

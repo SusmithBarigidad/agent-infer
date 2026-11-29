@@ -1,0 +1,22 @@
++ export HF_HOME=/tmp/hf
++ HF_HOME=/tmp/hf
++ rm -rf /workspace/models/qwen3-8b/.cache
++ /workspace/venv-ref/bin/python -
+Fetching 11 files:   0%|          | 0/11 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 11 files:   9%|▉         | 1/11 [00:00<00:03,  3.18it/s]Fetching 11 files:  45%|████▌     | 5/11 [00:00<00:00, 11.40it/s]Fetching 11 files:  64%|██████▎   | 7/11 [00:04<00:03,  1.20it/s]Fetching 11 files:  73%|███████▎  | 8/11 [00:10<00:05,  1.93s/it]Fetching 11 files:  82%|████████▏ | 9/11 [00:11<00:03,  1.68s/it]Fetching 11 files:  91%|█████████ | 10/11 [00:11<00:01,  1.37s/it]Fetching 11 files: 100%|██████████| 11/11 [00:14<00:00,  1.73s/it]Fetching 11 files: 100%|██████████| 11/11 [00:14<00:00,  1.33s/it]
+QWEN3_8B_OK
++ rm -rf /tmp/hf
++ ls -lh /workspace/models/qwen3-8b/
+total 16G
+-rw-rw-rw- 1 root root  728 Nov 29 18:51 config.json
+-rw-rw-rw- 1 root root  239 Nov 29 18:51 generation_config.json
+-rw-rw-rw- 1 root root 3.8G Nov 29 18:51 model-00001-of-00005.safetensors
+-rw-rw-rw- 1 root root 3.8G Nov 29 18:47 model-00002-of-00005.safetensors
+-rw-rw-rw- 1 root root 3.7G Nov 29 18:51 model-00003-of-00005.safetensors
+-rw-rw-rw- 1 root root 3.0G Nov 29 18:47 model-00004-of-00005.safetensors
+-rw-rw-rw- 1 root root 1.2G Nov 29 18:47 model-00005-of-00005.safetensors
+-rw-rw-rw- 1 root root  33K Nov 29 18:51 model.safetensors.index.json
+-rw-rw-rw- 1 root root  11M Nov 29 18:47 tokenizer.json
+-rw-rw-rw- 1 root root 9.6K Nov 29 18:51 tokenizer_config.json
+-rw-rw-rw- 1 root root 2.7M Nov 29 18:51 vocab.json
++ touch /workspace/logs/models.done

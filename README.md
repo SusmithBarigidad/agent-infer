@@ -67,6 +67,7 @@ cargo run --release --features metal -p inference-server -- \
 - **Adaptive Chunked Prefill (`EXP-07`, 10 Trials)**: Eliminates equal-split processor-sharing convoys, cutting simulated TTFT P50 by **-31.9%** (`mixed_prefill_decode`) and **-34.1%** (`concurrent_c64`) while raising throughput **+15.6%**.
 - **Apples-to-Apples Python vs. Rust Control-Plane Parity (`EXP-08`, 10 Trials)**: Full `ContinuousBatchScheduler::prepare_step()` is **8.2x–12.1x faster** at P50 (**8.1x–11.9x** at P99) across `C=1..256`; `RadixCache` 2K prefix lookup is **18.9x faster**; SSE JSON framing is **41.8x faster**.
 - **Pretrained `Qwen/Qwen3-0.6B` Validation (`EXP-09`, 3 Trials)**: Real HuggingFace safetensors execution achieves **70/70 (100.0%)** CPU `F32` vs Apple Metal `F16` greedy token agreement (`max_abs_diff = 0.05589`), with Metal delivering **`1096.33 ± 19.91 tok/s` prefill (6.38x CPU)** and **`80.12 ± 1.03 tok/s` decode (3.89x CPU)**.
+- **Physical NVIDIA A40 (48 GB) CUDA Validation (`EXP-10`)**: Verified CUDA `BF16` execution across `Qwen3-0.6B/4B/8B` (`4.29x`/`1.65x`/`1.10x` prefill vs PyTorch eager; 100% cross-engine `0.6B` output parity; `43 µs` live `scheduler_step_us` P50). Head-to-head vs `vLLM 0.34.0` and `SGLang 0.5.9` on `Qwen3-8B` is within ~17% at `C=1` (`1,432` vs `1,191`/`1,181 ms` wall, `37%` lower VRAM) and exposes two real bottlenecks at `C=8..64`: Candle's sequential per-request attention loop (`13x–14x` slower at `C=64` than FlashAttention-2/FlashInfer + CUDA Graphs) and a 3-token BPE `<|im_start|>` root collision bug in `RadixCache` (documented in full in [EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md)).
 
 ---
 
@@ -76,7 +77,7 @@ cargo run --release --features metal -p inference-server -- \
 - [ARCHITECTURE.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/ARCHITECTURE.md) & [docs/diagrams.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/docs/diagrams.md)
 - [BOTTLENECK_ANALYSIS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BOTTLENECK_ANALYSIS.md)
 - [BENCHMARK_RESULTS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BENCHMARK_RESULTS.md)
-- [EXPERIMENT_LOG.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/EXPERIMENT_LOG.md) & [experiments/](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md)
+- [EXPERIMENT_LOG.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/EXPERIMENT_LOG.md) & [EXP-10 (NVIDIA A40 CUDA Comparison)](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md)
 - [RESEARCH_HYPOTHESES.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/RESEARCH_HYPOTHESES.md)
 - [ROADMAP.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/ROADMAP.md)
 - [deploy/gcp/README.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/README.md)

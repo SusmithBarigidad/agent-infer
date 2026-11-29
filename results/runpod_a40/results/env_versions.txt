@@ -1,0 +1,46 @@
+=== GPU ===
+name, driver_version, memory.total [MiB], compute_cap
+NVIDIA A40, 595.112.07, 46068 MiB, 8.6
+=== CUDA ===
+nvcc: NVIDIA (R) Cuda compiler driver
+Copyright (c) 2005-2025 NVIDIA Corporation
+Built on Fri_Feb_21_20:23:50_PST_2025
+Cuda compilation tools, release 12.8, V12.8.93
+Build cuda_12.8.r12.8/compiler.35583870_0
+=== CPU ===
+Architecture:                            x86_64
+CPU(s):                                  96
+On-line CPU(s) list:                     0-95
+Model name:                              Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz
+CPU(s) scaling MHz:                      34%
+NUMA node0 CPU(s):                       0-23,48-71
+NUMA node1 CPU(s):                       24-47,72-95
+=== RUST ===
+rustc 1.100.1 (20ddd0171 2026-11-25)
+=== ENGINES ===
+vllm 0.34.0
+sglang 0.5.9
+torch 2.15.0+cu132 transformers 5.24.1
+=== RUST CUDA TESTS ===
+
+running 2 tests
+test paged_candle_qwen3::tests::paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cpu ... ok
+test paged_candle_qwen3::tests::paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cuda ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 11.05s
+
++ cargo test --release -p inference-bench --test perf_regression --features cuda test_paged_candle_coalesced_prefix_sharing_and_isolation_cuda
+ Downloading crates ...
+  Downloaded ciborium v0.2.2
+  Downloaded alloca v0.4.0
+  Downloaded ciborium-ll v0.2.2
+  Downloaded anes v0.1.6
+  Downloaded cast v0.3.0
+--
+
+running 1 test
+test test_paged_candle_coalesced_prefix_sharing_and_isolation_cuda ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.49s
+
++ touch /workspace/logs/rust.done

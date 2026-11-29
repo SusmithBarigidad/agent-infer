@@ -1,0 +1,803 @@
+{
+  "engine": "sglang",
+  "url": "http://127.0.0.1:8080",
+  "model": "Qwen/Qwen3-0.6B",
+  "suite": "all",
+  "timestamp_utc": "2026-11-29T21:15:03Z",
+  "workloads": {
+    "correctness": [
+      {
+        "label": "factual_qa",
+        "prompt": "What is the capital of France? Answer in one short sentence.",
+        "status": 200,
+        "ttft_ms": 139.46524099446833,
+        "tpot_ms": 2.879575011320412,
+        "itls_ms": [
+          2.649374073371291,
+          5.368810961954296,
+          1.5194980660453439,
+          3.58728994615376,
+          1.5031479997560382,
+          2.649329020641744
+        ],
+        "e2e_ms": 160.65735300071537,
+        "chunks": 7,
+        "text": "The capital of France is Paris."
+      },
+      {
+        "label": "arithmetic",
+        "prompt": "Compute 17 * 23 step by step and state the final integer.",
+        "status": 200,
+        "ttft_ms": 28.19787396583706,
+        "tpot_ms": 2.965806968628414,
+        "itls_ms": [
+          2.1447199396789074,
+          2.759015071205795,
+          2.9540800023823977,
+          2.7825289871543646,
+          3.029554965905845,
+          2.984813996590674,
+          3.0748359858989716,
+          2.8503889916464686,
+          3.0618380988016725,
+          2.913250937126577,
+          2.822185051627457,
+          3.0740449437871575,
+          2.894566976465285,
+          2.889343071728945,
+          3.4677849616855383,
+          2.6216619880869985,
+          2.92234995868057,
+          2.9111780459061265,
+          2.9700020095333457,
+          2.9811490094289184,
+          2.97179096378386,
+          2.967899083159864,
+          2.7238199254497886,
+          3.2085400307551026,
+          2.7701769722625613,
+          3.3000559778884053,
+          3.0453080544248223,
+          2.8584649553522468,
+          2.954429015517235,
+          2.8308769688010216,
+          2.9968880116939545,
+          3.41520004440099,
+          2.722300007008016,
+          2.8735490050166845,
+          2.975317998789251,
+          3.0036349780857563,
+          2.935605007223785,
+          2.9714819975197315,
+          2.9424079693853855,
+          3.045581979677081,
+          2.9342410853132606,
+          2.958867931738496,
+          2.93997407425195,
+          3.0316029442474246,
+          2.973741968162358,
+          2.9920550296083093,
+          2.9585050651803613,
+          3.0168399680405855,
+          2.9921570094302297,
+          2.9709949158132076,
+          2.9742131009697914,
+          3.03804490249604,
+          3.019950003363192,
+          2.970692003145814,
+          3.0587950022891164,
+          2.965823048725724,
+          3.0011970084160566,
+          3.003729972988367,
+          3.001154982484877,
+          3.0320649966597557,
+          2.98546499107033,
+          3.0124849872663617,
+          3.390622092410922
+        ],
+        "e2e_ms": 215.47293290495872,
+        "chunks": 64,
+        "text": "To compute $ 17 \\times 23 $ step by step:\n\n1. Break down the multiplication:\n   $$\n   17 \\times 23 = 17 \\times (20 + 3) = (17 \\times 20) + (17 \\times"
+      },
+      {
+        "label": "rust_code",
+        "prompt": "Write a concise Rust function `fn add(a: i32, b: i32) -> i32`.",
+        "status": 200,
+        "ttft_ms": 29.032540041953325,
+        "tpot_ms": 2.9239588184282184,
+        "itls_ms": [
+          1.8033519154414535,
+          3.2850790303200483,
+          2.6067510480061173,
+          2.834409009665251,
+          2.9344760114327073,
+          2.981610014103353,
+          2.9315149877220392,
+          2.9303189367055893,
+          3.503969986923039,
+          2.667777007445693,
+          2.883009030483663,
+          2.8761409921571612,
+          2.9224719619378448,
+          3.005982027389109,
+          2.9905319679528475,
+          3.0240140622481704,
+          3.213115967810154,
+          2.780865062959492,
+          2.899504965171218,
+          2.9296280117705464,
+          2.964042010717094,
+          2.9767280211672187,
+          3.037793911062181,
+          3.0186129733920097,
+          2.8814930701628327,
+          2.9931790195405483,
+          2.9732849216088653,
+          3.021190990693867
+        ],
+        "e2e_ms": 114.79853105265647,
+        "chunks": 29,
+        "text": "```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```"
+      },
+      {
+        "label": "json_schema",
+        "prompt": "Return compact JSON with keys `language`=\"rust\" and `zero_python`=true.",
+        "status": 200,
+        "ttft_ms": 29.53752304892987,
+        "tpot_ms": 2.8927766803750083,
+        "itls_ms": [
+          1.9793389365077019,
+          2.843249007128179,
+          2.9563510324805975,
+          2.8686990262940526,
+          3.064617980271578,
+          2.866531955078244,
+          3.1002439791336656,
+          3.0855590011924505,
+          2.7127350913360715,
+          2.940059988759458,
+          2.9356660088524222,
+          2.9186049941927195,
+          2.9415179742500186,
+          2.939271042123437,
+          2.9469520086422563,
+          3.0191949335858226,
+          2.919942024163902,
+          2.9769999673590064,
+          2.947221975773573
+        ],
+        "e2e_ms": 88.33172707818449,
+        "chunks": 20,
+        "text": "```json\n{\n  \"language\": \"rust\",\n  \"zero_python\": true\n}\n```"
+      },
+      {
+        "label": "kv_concept",
+        "prompt": "In one sentence, what is KV-cache paging in LLM inference?",
+        "status": 200,
+        "ttft_ms": 28.427477926015854,
+        "tpot_ms": 2.9454110443349117,
+        "itls_ms": [
+          2.203562995418906,
+          2.832898055203259,
+          2.910690032877028,
+          3.4728709142655134,
+          2.5710940826684237,
+          2.836091909557581,
+          2.886309986934066,
+          2.9465320985764265,
+          2.9815809102728963,
+          3.1718090176582336,
+          2.6808680268004537,
+          2.903821994550526,
+          2.926575019955635,
+          2.9546739533543587,
+          2.956991083920002,
+          2.9844349483028054,
+          2.9452269664034247,
+          2.9871229780837893,
+          2.953896066173911,
+          2.935198019258678,
+          3.02222091704607,
+          2.915996010415256,
+          3.086201031692326,
+          3.4192330203950405,
+          2.5557440239936113,
+          3.019257914274931,
+          2.9405090026557446,
+          2.9344980139285326,
+          2.9163419967517257,
+          2.95827304944396,
+          2.937418990768492,
+          2.9570149490609765,
+          3.454553079791367,
+          2.6353569701313972,
+          2.8830619994550943,
+          3.0226940289139748,
+          3.05918394587934,
+          2.904672990553081,
+          2.95362900942564,
+          2.9640879947692156,
+          2.9659949941560626,
+          3.1157180201262236,
+          2.6296110590919852,
+          3.3037939574569464,
+          3.0568300280719995,
+          2.83476198092103
+        ],
+        "e2e_ms": 167.7373619750142,
+        "chunks": 47,
+        "text": "KV-cache paging is a technique used in large language models (LLMs) to optimize inference by caching the key-value pairs (KV) from the previous model's knowledge in memory, reducing the need to recompute them during subsequent queries."
+      }
+    ],
+    "cold_concurrency_c1": {
+      "requests": 1,
+      "ok": 1,
+      "wall_ms": 117.75,
+      "rps": 8.49,
+      "total_output_chunks": 27,
+      "output_chunks_per_s": 229.31,
+      "ttft_ms": {
+        "count": 1,
+        "mean": 33.508,
+        "ci95": 0.0,
+        "p50": 33.508,
+        "p95": 33.508,
+        "p99": 33.508
+      },
+      "tpot_ms": {
+        "count": 1,
+        "mean": 3.069,
+        "ci95": 0.0,
+        "p50": 3.069,
+        "p95": 3.069,
+        "p99": 3.069
+      },
+      "e2e_ms": {
+        "count": 1,
+        "mean": 117.313,
+        "ci95": 0.0,
+        "p50": 117.313,
+        "p95": 117.313,
+        "p99": 117.313
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 99.0,
+        "gpu_util_peak_pct": 99.0,
+        "vram_used_mean_mib": 41271.0,
+        "vram_used_peak_mib": 41271.0,
+        "power_mean_w": 155.4
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 321.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 28.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 1.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c8": {
+      "requests": 8,
+      "ok": 8,
+      "wall_ms": 499.48,
+      "rps": 16.02,
+      "total_output_chunks": 228,
+      "output_chunks_per_s": 456.47,
+      "ttft_ms": {
+        "count": 8,
+        "mean": 385.893,
+        "ci95": 5.194,
+        "p50": 388.224,
+        "p95": 388.655,
+        "p99": 388.655
+      },
+      "tpot_ms": {
+        "count": 8,
+        "mean": 3.701,
+        "ci95": 0.214,
+        "p50": 3.614,
+        "p95": 4.334,
+        "p99": 4.334
+      },
+      "e2e_ms": {
+        "count": 8,
+        "mean": 493.138,
+        "ci95": 3.767,
+        "p50": 496.233,
+        "p95": 498.157,
+        "p99": 498.157
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 0.0,
+        "gpu_util_peak_pct": 0.0,
+        "vram_used_mean_mib": 41087.0,
+        "vram_used_peak_mib": 41087.0,
+        "power_mean_w": 114.1
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 2568.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 236.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 8.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.04984423676012461
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a capacity of 64, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 322.47,
+      "rps": 49.62,
+      "total_output_chunks": 464,
+      "output_chunks_per_s": 1438.87,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 137.236,
+        "ci95": 6.427,
+        "p50": 135.112,
+        "p95": 147.019,
+        "p99": 147.222
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 4.716,
+        "ci95": 0.275,
+        "p50": 4.889,
+        "p95": 4.942,
+        "p99": 6.377
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 277.911,
+        "ci95": 6.26,
+        "p50": 274.681,
+        "p95": 282.784,
+        "p99": 320.129
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 0.0,
+        "gpu_util_peak_pct": 0.0,
+        "vram_used_mean_mib": 41087.0,
+        "vram_used_peak_mib": 41087.0,
+        "power_mean_w": 114.3
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 5158.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 480.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 16.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": -0.04984423676012461
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests with a capacity of 64, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 434.66,
+      "rps": 73.62,
+      "total_output_chunks": 909,
+      "output_chunks_per_s": 2091.27,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 196.781,
+        "ci95": 12.299,
+        "p50": 207.362,
+        "p95": 231.988,
+        "p99": 232.117
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 7.177,
+        "ci95": 0.5,
+        "p50": 6.857,
+        "p95": 9.284,
+        "p99": 9.833
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 407.728,
+        "ci95": 2.222,
+        "p50": 405.637,
+        "p95": 414.598,
+        "p99": 429.852
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 0.0,
+        "gpu_util_peak_pct": 0.0,
+        "vram_used_mean_mib": 41117.0,
+        "vram_used_peak_mib": 41117.0,
+        "power_mean_w": 143.8
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 10326.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 941.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 32.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "cold_concurrency_c64": {
+      "requests": 64,
+      "ok": 64,
+      "wall_ms": 949.36,
+      "rps": 67.41,
+      "total_output_chunks": 1764,
+      "output_chunks_per_s": 1858.09,
+      "ttft_ms": {
+        "count": 64,
+        "mean": 316.847,
+        "ci95": 20.085,
+        "p50": 293.142,
+        "p95": 412.502,
+        "p99": 492.104
+      },
+      "tpot_ms": {
+        "count": 64,
+        "mean": 21.83,
+        "ci95": 0.795,
+        "p50": 22.092,
+        "p95": 26.57,
+        "p99": 26.575
+      },
+      "e2e_ms": {
+        "count": 64,
+        "mean": 929.328,
+        "ci95": 1.258,
+        "p50": 928.528,
+        "p95": 940.655,
+        "p99": 942.138
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 2,
+        "gpu_util_mean_pct": 60.0,
+        "gpu_util_peak_pct": 98.0,
+        "vram_used_mean_mib": 41216.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 203.7
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 20662.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 1828.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 64.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.07541478129713423
+      },
+      "sample_outputs": [
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation.",
+        "The code defines a function `schedule_step` that creates a batch of requests using a limited capacity, preserving tenant isolation and avoiding starvation."
+      ]
+    },
+    "shared_prefix_burst_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 325.69,
+      "rps": 49.13,
+      "total_output_chunks": 406,
+      "output_chunks_per_s": 1246.57,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 164.869,
+        "ci95": 7.053,
+        "p50": 169.695,
+        "p95": 172.171,
+        "p99": 172.327
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 4.817,
+        "ci95": 0.258,
+        "p50": 4.777,
+        "p95": 5.658,
+        "p99": 6.07
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 288.439,
+        "ci95": 12.801,
+        "p50": 284.001,
+        "p95": 320.947,
+        "p99": 321.904
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 50.0,
+        "gpu_util_peak_pct": 50.0,
+        "vram_used_mean_mib": 41235.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 178.6
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 24774.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 422.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 16.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": -0.07541478129713423
+      },
+      "sample_outputs": [
+        "This code snippet improves the scheduling logic by analyzing token prefix reuse, paged block tables, and DAG critical path weights to ensure efficient and secure tenant isolation.",
+        "This code snippet improves the efficiency of the `schedule_step` function by optimizing the batch size to 64 requests, which reduces memory overhead and improves performance.",
+        "An improvement in the scheduling step that enhances tenant isolation and avoids starvation by optimizing token prefix reuse and DAG critical path analysis."
+      ]
+    },
+    "parallel_subagents_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 367.79,
+      "rps": 43.5,
+      "total_output_chunks": 746,
+      "output_chunks_per_s": 2028.34,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 150.023,
+        "ci95": 6.597,
+        "p50": 155.118,
+        "p95": 157.917,
+        "p99": 158.029
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 4.485,
+        "ci95": 0.169,
+        "p50": 4.358,
+        "p95": 5.156,
+        "p99": 5.256
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 357.418,
+        "ci95": 11.943,
+        "p50": 363.07,
+        "p95": 363.948,
+        "p99": 364.496
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 8.0,
+        "gpu_util_peak_pct": 8.0,
+        "vram_used_mean_mib": 41235.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 167.7
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 16092.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 747.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 16.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The code provided contains multiple identical and redundant `schedule_step` function implementations. Each function calls `Batch::with_capacity(queue.len().min(64))`, which creates a batch of up to 64 requests. This repetition is likely",
+        "The code has a repeated function `schedule_step` that calls `Batch::with_capacity(queue.len().min(64))`. This leads to a potential infinite loop or resource exhaustion, as the capacity is set to 64, which",
+        "The code provided is a series of repeated function calls to `schedule_step` that all return a `Batch` object with a capacity of 64. This suggests that the function is being called multiple times, possibly for different purposes or with"
+      ]
+    },
+    "shared_prefix_burst_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 399.81,
+      "rps": 80.04,
+      "total_output_chunks": 735,
+      "output_chunks_per_s": 1838.37,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 195.105,
+        "ci95": 5.311,
+        "p50": 205.22,
+        "p95": 206.74,
+        "p99": 206.919
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 7.546,
+        "ci95": 0.322,
+        "p50": 7.378,
+        "p95": 8.729,
+        "p99": 9.16
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 368.782,
+        "ci95": 5.965,
+        "p50": 360.878,
+        "p95": 396.18,
+        "p99": 398.228
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 26.0,
+        "gpu_util_peak_pct": 26.0,
+        "vram_used_mean_mib": 41235.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 181.6
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 49558.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 767.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 32.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "This code snippet improves the scheduling logic by analyzing token prefix reuse, paged block tables, and DAG critical path weights to ensure efficient and secure resource allocation.",
+        "This code snippet improves the efficiency of the `schedule_step` function by optimizing the batch creation process to reduce memory usage.",
+        "An improvement in the scheduling step that enhances tenant isolation and avoids starvation by optimizing token prefix reuse and DAG critical path analysis."
+      ]
+    },
+    "parallel_subagents_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 502.89,
+      "rps": 63.63,
+      "total_output_chunks": 1475,
+      "output_chunks_per_s": 2933.07,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 202.408,
+        "ci95": 4.882,
+        "p50": 210.975,
+        "p95": 213.584,
+        "p99": 213.934
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 6.147,
+        "ci95": 0.142,
+        "p50": 5.898,
+        "p95": 6.707,
+        "p99": 7.613
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 483.648,
+        "ci95": 10.22,
+        "p50": 493.664,
+        "p95": 496.667,
+        "p99": 499.483
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 43.0,
+        "gpu_util_peak_pct": 43.0,
+        "vram_used_mean_mib": 41235.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 190.2
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 32204.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 1479.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 32.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The code provided contains multiple identical and redundant `schedule_step` function implementations. Each function calls `Batch::with_capacity(queue.len().min(64))`, which creates a batch of up to 64 requests. This repetition is likely",
+        "The code has a repeated function `schedule_step` that calls `Batch::with_capacity(queue.len().min(64))`. This leads to a potential infinite loop or resource exhaustion, as the capacity is not properly managed. The function is",
+        "The code provided is a series of repeated function calls to `schedule_step` that all return a `Batch` object with a capacity of 64. This suggests that the function is being called multiple times, possibly for different purposes or with"
+      ]
+    },
+    "sequential_agent_dag": {
+      "requests": 14,
+      "ok": 14,
+      "wall_ms": 660.32,
+      "rps": 21.2,
+      "total_output_chunks": 440,
+      "output_chunks_per_s": 666.34,
+      "ttft_ms": {
+        "count": 14,
+        "mean": 80.065,
+        "ci95": 14.348,
+        "p50": 78.723,
+        "p95": 105.976,
+        "p99": 106.123
+      },
+      "tpot_ms": {
+        "count": 14,
+        "mean": 3.924,
+        "ci95": 0.28,
+        "p50": 3.907,
+        "p95": 4.564,
+        "p99": 4.831
+      },
+      "e2e_ms": {
+        "count": 14,
+        "mean": 202.374,
+        "ci95": 22.538,
+        "p50": 230.197,
+        "p95": 230.791,
+        "p99": 230.939
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 2,
+        "gpu_util_mean_pct": 94.0,
+        "gpu_util_peak_pct": 94.0,
+        "vram_used_mean_mib": 41235.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 213.8
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 14099.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 441.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 14.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.974180734856008
+      },
+      "sample_outputs": [
+        "- **Check for repeated `schedule_step` implementations** in the codebase to identify potential redundancy or code duplication.  \n- **Verify that the `Batch::",
+        "The code provided contains multiple identical and redundant implementations of the `schedule_step` function. Each implementation is:\n\n- Analyzing token prefix reuse, paged block tables",
+        "The code provided contains multiple identical implementations of the `schedule_step` function, which all return a `Batch` object with capacity set to `queue.len().min"
+      ]
+    },
+    "mixed_prefill_decode": {
+      "requests": 24,
+      "ok": 24,
+      "wall_ms": 445.32,
+      "rps": 53.89,
+      "total_output_chunks": 555,
+      "output_chunks_per_s": 1246.29,
+      "ttft_ms": {
+        "count": 24,
+        "mean": 257.887,
+        "ci95": 19.957,
+        "p50": 279.252,
+        "p95": 280.466,
+        "p99": 280.48
+      },
+      "tpot_ms": {
+        "count": 24,
+        "mean": 6.807,
+        "ci95": 0.918,
+        "p50": 5.962,
+        "p95": 11.479,
+        "p99": 12.967
+      },
+      "e2e_ms": {
+        "count": 24,
+        "mean": 412.822,
+        "ci95": 7.144,
+        "p50": 420.597,
+        "p95": 435.944,
+        "p99": 440.224
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 1,
+        "gpu_util_mean_pct": 0.0,
+        "gpu_util_peak_pct": 0.0,
+        "vram_used_mean_mib": 41235.0,
+        "vram_used_peak_mib": 41235.0,
+        "power_mean_w": 155.8
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 13100.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-0.6B\"}": 571.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-0.6B\"}": 24.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-0.6B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": -0.974180734856008
+      },
+      "sample_outputs": [
+        "- The code demonstrates a batch scheduling mechanism that analyzes token prefix reuse, paged block tables, and DAG critical path weights",
+        "- The codebase uses a batch capacity of 64 requests to manage scheduling, ensuring efficient resource allocation and preventing potential",
+        "- The code snippet shows repeated implementation of a `schedule_step` function that creates a batch of requests with a capacity of"
+      ]
+    }
+  }
+}

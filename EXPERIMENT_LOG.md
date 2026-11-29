@@ -20,6 +20,7 @@
 | **07** | `e8f93a5` | `inference-scheduler` | Root-caused chunked-prefill TTFT regression (`budget / eligible_count` convoy); implemented decode-first sequential `ChunkedPrefillPolicy::Adaptive` | 10-trial ScaledLatency TTFT P50 vs `fixed_equal_split`: **-31.9%** (`mixed_prefill_decode`), **-43.1%** (`long_context_4096`), **-34.1%** (`concurrent_c64`) | **KEEP** |
 | **08** | `ff7216c` | `inference-bench` | Fixed Python-vs-Rust CPU control-plane benchmark parity (matched full-step operations, matched P50/P95/P99/Mean across 10 trials ± 95% CI) | Rust P50 speedup: **8.2x–12.1x** on `full_sched_step_c1..c256` (**8.1x–11.9x** P99), **18.9x** on `radix_match_2k_64b`, **41.8x** on `sse_json_chunk` | **KEEP** |
 | **09** | `973b428` | `inference-executor` | Downloaded & validated real HuggingFace `Qwen/Qwen3-0.6B` safetensors weights + `HfTokenizer` across 3 greedy prompts on CPU `F32` and Apple Metal `F16` | **70/70 (100.0%)** CPU vs Metal token match; Metal `1096.33 ± 19.91 tok/s` prefill (**6.38x** vs CPU `171.85`), `80.12 ± 1.03 tok/s` decode (**3.89x** vs CPU `20.60`) | **KEEP** |
+| **10** | *(this commit)* | `inference-executor` / `inference-server` | Physical **NVIDIA A40 48 GB** validation (`Qwen3-0.6B/4B/8B BF16`, CUDA unit/coalescing tests, PyTorch eager ref, `vLLM 0.34.0`, `SGLang 0.5.9`, 5 ablations, Xeon parity) | Single-stream Candle `BF16` **4.29x/4.90x** (`0.6B`) and **1.10x/1.12x** (`8B`) faster than PyTorch eager; 100% (`0.6B`) cross-engine output parity; `sched P50 = 43 µs`. **Negative results**: `13x–75x` batched gap at `C=64` vs FlashAttention/FlashInfer+CUDAGraphs; uncovered 3-token BPE `<\|im_start\|>` root collision in `RadixCache` | **MEASURED** |
 
 ---
 
@@ -54,4 +55,5 @@ Each optimization and validation study has a standalone log with exact configura
 - [EXP-07: Chunked Prefill Root-Cause Investigation & Adaptive Chunking](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-07_adaptive_chunked_prefill.md)
 - [EXP-08: Corrected Apples-to-Apples Python vs Rust Control-Plane Parity](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-08_python_vs_rust_parity.md)
 - [EXP-09: Pretrained Qwen/Qwen3-0.6B Validation on CPU & Apple Metal](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-09_qwen3_pretrained_validation.md)
+- [EXP-10: Physical NVIDIA A40 CUDA Validation, Ablations & Comparison vs. vLLM & SGLang](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md)
 - Literature synthesis prior to novelty claims: [LITERATURE_REVIEW.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/LITERATURE_REVIEW.md)

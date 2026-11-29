@@ -1,0 +1,444 @@
++ export PATH=/root/.cargo/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ PATH=/root/.cargo/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ export CUDA_COMPUTE_CAP=86
++ CUDA_COMPUTE_CAP=86
++ export CARGO_HOME=/workspace/.cargo
++ CARGO_HOME=/workspace/.cargo
++ export RUSTUP_HOME=/workspace/.rustup
++ RUSTUP_HOME=/workspace/.rustup
++ export CARGO_TARGET_DIR=/workspace/target
++ CARGO_TARGET_DIR=/workspace/target
++ export PATH=/workspace/.cargo/bin:/root/.cargo/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ PATH=/workspace/.cargo/bin:/root/.cargo/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
++ command -v cargo
++ curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs
++ sh -s -- -y --default-toolchain stable --no-modify-path
+info: downloading installer
+info: profile set to default
+info: default host tuple is x86_64-unknown-linux-gnu
+info: syncing channel updates for stable-x86_64-unknown-linux-gnu
+info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+info: downloading 6 components
+info: default toolchain set to stable-x86_64-unknown-linux-gnu
+
+  stable-x86_64-unknown-linux-gnu installed - rustc 1.100.1 (20ddd0171 2026-11-25)
+
+
+Rust is installed now. Great!
+
+To get started you need Cargo's bin directory (/workspace/.cargo/bin) in your 
+PATH
+environment variable. This has not been done automatically.
+
+To configure your current shell, you need to source
+the corresponding env file under /workspace/.cargo.
+
+Consider running the right command for your shell (note the leading DOT):
+. "/workspace/.cargo/env" # For sh/ash/dash/pdksh/bash
+cargo:rerun-if-env-changed=CC_x86_64-unknown-linux-gnu
+CC_x86_64-unknown-linux-gnu = None
+cargo:rerun-if-env-changed=CC_x86_64_unknown_linux_gnu
+CC_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=HOST_CC
+HOST_CC = None
+cargo:rerun-if-env-changed=CC
+CC = None
+cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+cargo:rerun-if-env-changed=CPATH
+cargo:rerun-if-env-changed=C_INCLUDE_PATH
+cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+cargo:rerun-if-env-changed=COMPILER_PATH
+cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+CRATE_CC_NO_DEFAULTS = None
+cargo:rerun-if-env-changed=CFLAGS
+CFLAGS = None
+cargo:rerun-if-env-changed=HOST_CFLAGS
+HOST_CFLAGS = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64_unknown_linux_gnu
+CFLAGS_x86_64_unknown_linux_gnu = None
+cargo:rerun-if-env-changed=CFLAGS_x86_64-unknown-linux-gnu
+CFLAGS_x86_64-unknown-linux-gnu = None
++ cd /workspace/agent-infer
++ rustc --version
+rustc 1.100.1 (20ddd0171 2026-11-25)
++ cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
++ cargo build --release -p inference-server -p inference-bench --features cuda
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded adler2 v2.0.1
+  Downloaded base64 v0.22.1
+  Downloaded esaxx-rs v0.1.10
+  Downloaded ahash v0.8.15
+  Downloaded aho-corasick v1.1.5
+  Downloaded anstyle v1.0.14
+  Downloaded anstyle-query v1.1.5
+  Downloaded atomic-waker v1.1.2
+  Downloaded autocfg v1.5.1
+  Downloaded axum-macros v0.5.1
+  Downloaded bit-vec v0.8.0
+  Downloaded bytemuck v1.25.2
+  Downloaded candle-nn v0.11.1
+  Downloaded colorchoice v1.0.5
+  Downloaded allocator-api2 v0.2.22
+  Downloaded axum-core v0.5.6
+  Downloaded block-buffer v0.10.4
+  Downloaded darling_macro v0.20.11
+  Downloaded futures-core v0.3.34
+  Downloaded bit-set v0.8.0
+  Downloaded bitflags v2.13.2
+  Downloaded constant_time_eq v0.6.2
+  Downloaded cpufeatures v0.2.17
+  Downloaded crypto-common v0.1.7
+  Downloaded anyhow v1.0.105
+  Downloaded candle-core v0.11.1
+  Downloaded cudaforge v0.1.6
+  Downloaded darling_core v0.20.11
+  Downloaded errno v0.3.15
+  Downloaded anstyle-parse v1.0.0
+  Downloaded axum v0.8.9
+  Downloaded bytemuck_derive v1.12.1
+  Downloaded futures-executor v0.3.34
+  Downloaded chacha20 v0.10.2
+  Downloaded dyn-stack v0.13.2
+  Downloaded env_home v0.1.0
+  Downloaded fastrand v2.5.0
+  Downloaded castaway v0.2.4
+  Downloaded clap v4.6.10
+  Downloaded clap_lex v1.1.2
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded anstream v1.0.0
+  Downloaded foldhash v0.2.0
+  Downloaded gemm-c32 v0.19.0
+  Downloaded gemm-common v0.19.0
+  Downloaded bytes v1.12.2
+  Downloaded gemm-f16 v0.19.0
+  Downloaded float8 v0.7.0
+  Downloaded fs2 v0.4.3
+  Downloaded futures-macro v0.3.34
+  Downloaded cfg_aliases v0.2.2
+  Downloaded crossbeam-queue v0.3.14
+  Downloaded derive_builder_core v0.20.2
+  Downloaded displaydoc v0.2.7
+  Downloaded clap_derive v4.6.9
+  Downloaded darling v0.20.11
+  Downloaded generic-array v0.14.7
+  Downloaded getrandom v0.2.17
+  Downloaded either v1.19.0
+  Downloaded find-msvc-tools v0.1.16
+  Downloaded futures-sink v0.3.34
+  Downloaded base64 v0.13.1
+  Downloaded candle-kernels v0.11.1
+  Downloaded cfg-if v1.0.5
+  Downloaded clap_builder v4.6.10
+  Downloaded cpufeatures v0.3.1
+  Downloaded crc32fast v1.5.6
+  Downloaded crossbeam-channel v0.5.17
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded daachorse v3.0.3
+  Downloaded dary_heap v0.3.9
+  Downloaded digest v0.10.7
+  Downloaded fnv v1.0.7
+  Downloaded form_urlencoded v1.2.3
+  Downloaded futures-channel v0.3.34
+  Downloaded futures-util v0.3.34
+  Downloaded getrandom v0.3.4
+  Downloaded glob v0.3.4
+  Downloaded half v2.7.1
+  Downloaded num_cpus v1.17.0
+  Downloaded pastey v0.2.3
+  Downloaded rustix v1.1.6
+  Downloaded futures-io v0.3.34
+  Downloaded dyn-stack-macros v0.1.3
+  Downloaded macro_rules_attribute-proc_macro v0.2.3
+  Downloaded parking_lot_core v0.9.12
+  Downloaded want v0.3.2
+  Downloaded base64 v0.23.1
+  Downloaded cc v1.12.0
+  Downloaded cudarc v0.19.10
+  Downloaded derive_builder v0.20.2
+  Downloaded getrandom v0.4.3
+  Downloaded heck v0.5.0
+  Downloaded http-body v1.1.0
+  Downloaded paste v1.0.15
+  Downloaded rayon v1.12.0
+  Downloaded rayon-core v1.13.0
+  Downloaded futures v0.3.34
+  Downloaded http-body-util v0.1.5
+  Downloaded httpdate v1.0.3
+  Downloaded candle-transformers v0.11.1
+  Downloaded fancy-regex v0.17.0
+  Downloaded serde_urlencoded v0.7.1
+  Downloaded proc-macro2 v1.0.107
+  Downloaded same-file v1.0.6
+  Downloaded rustls-webpki v0.103.17
+  Downloaded once_cell v1.21.4
+  Downloaded parking_lot v0.12.5
+  Downloaded potential_utf v0.1.6
+  Downloaded rustversion v1.0.23
+  Downloaded byteorder v1.5.0
+  Downloaded hdrhistogram v7.6.0
+  Downloaded httparse v1.10.1
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded rand_chacha v0.9.0
+  Downloaded fancy-regex v0.19.2
+  Downloaded gemm-f32 v0.19.0
+  Downloaded gemm-f64 v0.19.0
+  Downloaded matchit v0.8.4
+  Downloaded rustls-pki-types v1.16.0
+  Downloaded shlex v2.0.1
+  Downloaded zerocopy-derive v0.8.66
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded equivalent v1.0.3
+  Downloaded futures-task v0.3.34
+  Downloaded http v1.5.0
+  Downloaded matchers v0.2.0
+  Downloaded quinn v0.11.12
+  Downloaded rand_core v0.10.1
+  Downloaded rayon-cond v0.4.0
+  Downloaded sharded-slab v0.1.7
+  Downloaded derive_builder_macro v0.20.2
+  Downloaded hashbrown v0.16.1
+  Downloaded percent-encoding v2.3.2
+  Downloaded rand v0.10.4
+  Downloaded rand_core v0.9.5
+  Downloaded seq-macro v0.3.6
+  Downloaded gemm-c64 v0.19.0
+  Downloaded libm v0.2.16
+  Downloaded rand_pcg v0.10.3
+  Downloaded compact_str v0.9.1
+  Downloaded regex-syntax v0.8.12
+  Downloaded hashbrown v0.17.2
+  Downloaded icu_collections v2.4.0
+  Downloaded lru-slab v0.1.3
+  Downloaded regex-automata v0.4.19
+  Downloaded strsim v0.11.1
+  Downloaded flate2 v1.1.11
+  Downloaded rustc-hash v2.1.3
+  Downloaded static_assertions v1.1.0
+  Downloaded tokio v1.54.1
+  Downloaded webpki-roots v1.0.12
+  Downloaded unicode_categories v0.1.1
+  Downloaded zlib-rs v0.6.9
+  Downloaded idna_adapter v1.2.2
+  Downloaded serde v1.0.229
+  Downloaded stable_deref_trait v1.2.1
+  Downloaded serde_core v1.0.229
+  Downloaded ident_case v1.0.1
+  Downloaded hyper-util v0.1.21
+  Downloaded libloading v0.9.1
+  Downloaded icu_properties_data v2.4.0
+  Downloaded lazy_static v1.5.1
+  Downloaded ring v0.17.14
+  Downloaded signal-hook-registry v1.4.8
+  Downloaded hyper-rustls v0.27.10
+  Downloaded raw-cpuid v11.6.0
+  Downloaded smallvec v1.16.6
+  Downloaded reborrow v0.5.5
+  Downloaded safetensors v0.8.0
+  Downloaded writeable v0.6.4
+  Downloaded ipnet v2.12.3
+  Downloaded regex v1.13.2
+  Downloaded utf_types v1.0.0
+  Downloaded yoke-derive v0.8.4
+  Downloaded zerovec v0.11.9
+  Downloaded serde_path_to_error v0.1.20
+  Downloaded icu_properties v2.4.0
+  Downloaded zerotrie v0.2.5
+  Downloaded utf8_iter v1.1.0
+  Downloaded typed-path v0.13.0
+  Downloaded zerofrom v0.1.8
+  Downloaded icu_normalizer_data v2.4.0
+  Downloaded scopeguard v1.2.0
+  Downloaded syn v2.0.119
+  Downloaded url v2.5.9
+  Downloaded quinn-udp v0.5.16
+  Downloaded rand_distr v0.5.1
+  Downloaded zip v9.9.0
+  Downloaded gemm v0.19.0
+  Downloaded icu_locale_core v2.4.0
+  Downloaded itertools v0.14.0
+  Downloaded libc v0.2.191
+  Downloaded rustls v0.23.46
+  Downloaded sync_wrapper v1.0.2
+  Downloaded untrusted v0.9.0
+  Downloaded log v0.4.35
+  Downloaded lock_api v0.4.14
+  Downloaded sha2 v0.10.9
+  Downloaded litemap v0.8.3
+  Downloaded serde_json v1.0.154
+  Downloaded thiserror-impl v2.0.21
+  Downloaded yoke v0.8.4
+  Downloaded serde_derive v1.0.229
+  Downloaded slab v0.4.12
+  Downloaded indexmap v2.14.2
+  Downloaded syn v3.0.10
+  Downloaded nu-ansi-term v0.50.3
+  Downloaded icu_provider v2.4.0
+  Downloaded idna v1.1.0
+  Downloaded reqwest v0.12.28
+  Downloaded synstructure v0.14.0
+  Downloaded monostate-impl v0.1.18
+  Downloaded tokio-util v0.7.20
+  Downloaded itoa v1.0.19
+  Downloaded num-traits v0.2.19
+  Downloaded socket2 v0.6.5
+  Downloaded tracing-core v0.1.36
+  Downloaded unicode-segmentation v1.13.3
+  Downloaded mime v0.3.18
+  Downloaded pulp-wasm-simd-flag v0.1.1
+  Downloaded mio v1.2.5
+  Downloaded rand v0.9.5
+  Downloaded tower-service v0.3.3
+  Downloaded icu_normalizer v2.4.0
+  Downloaded memchr v2.8.3
+  Downloaded ryu v1.0.23
+  Downloaded pin-project-lite v0.2.18
+  Downloaded typenum v1.20.1
+  Downloaded thread_local v1.1.10
+  Downloaded utf8parse v0.2.2
+  Downloaded zeroize_derive v1.5.0
+  Downloaded unicode-ident v1.0.27
+  Downloaded tempfile v3.27.0
+  Downloaded tracing-serde v0.2.0
+  Downloaded zeroize v1.9.2
+  Downloaded hyper v1.13.0
+  Downloaded subtle v2.6.1
+  Downloaded which v7.0.3
+  Downloaded simd-adler32 v0.3.10
+  Downloaded thiserror v2.0.21
+  Downloaded try-lock v0.2.5
+  Downloaded monostate v0.1.18
+  Downloaded tower-http v0.6.11
+  Downloaded uuid v1.29.3
+  Downloaded tracing-attributes v0.1.31
+  Downloaded unicode-normalization-alignments v0.1.12
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded memmap2 v0.9.12
+  Downloaded macro_rules_attribute v0.2.3
+  Downloaded tokio-macros v2.7.2
+  Downloaded tokio-stream v0.1.19
+  Downloaded version_check v0.9.5
+  Downloaded tinystr v0.8.5
+  Downloaded pulp v0.22.3
+  Downloaded walkdir v2.5.1
+  Downloaded tower-layer v0.3.3
+  Downloaded zerofrom-derive v0.1.8
+  Downloaded nom v8.0.0
+  Downloaded tower v0.5.3
+  Downloaded serde_plain v1.0.2
+  Downloaded zerovec-derive v0.11.7
+  Downloaded spm_precompiled v0.1.4
+  Downloaded zmij v1.0.23
+  Downloaded zerocopy v0.8.66
+  Downloaded tracing-log v0.2.0
+  Downloaded minimal-lexical v0.2.1
+  Downloaded quinn-proto v0.11.19
+  Downloaded tracing-subscriber v0.3.23
+  Downloaded tokenizers v0.23.2
+  Downloaded nom v7.1.3
+  Downloaded quote v1.0.47
+  Downloaded num-complex v0.4.6
+  Downloaded miniz_oxide v0.9.1
+  Downloaded tinyvec v1.13.3
+  Downloaded tokio-rustls v0.26.6
+  Downloaded tracing v0.1.44
+  Downloaded linux-raw-sys v0.12.1
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling crossbeam-utils v0.8.23
+   Compiling once_cell v1.21.4
+   Compiling memchr v2.8.3
+   Compiling version_check v0.9.5
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_core v1.0.229
+   Compiling smallvec v1.16.6
+   Compiling crossbeam-deque v0.8.8
+   Compiling rayon-core v1.13.0
+   Compiling zerocopy v0.8.66
+   Compiling itoa v1.0.19
+   Compiling serde v1.0.229
+   Compiling libm v0.2.16
+   Compiling getrandom v0.3.4
+   Compiling autocfg v1.5.1
+   Compiling pin-project-lite v0.2.18
+   Compiling zmij v1.0.23
+   Compiling parking_lot_core v0.9.12
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling num-traits v0.2.19
+   Compiling stable_deref_trait v1.2.1
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling rand_core v0.9.5
+   Compiling parking_lot v0.12.5
+   Compiling bitflags v2.13.2
+   Compiling log v0.4.35
+   Compiling thiserror v2.0.21
+   Compiling paste v1.0.15
+   Compiling either v1.19.0
+   Compiling futures-core v0.3.34
+   Compiling bytes v1.12.2
+   Compiling generic-array v0.14.7
+   Compiling tracing-core v0.1.36
+   Compiling synstructure v0.14.0
+   Compiling rayon v1.12.0
+   Compiling rustversion v1.0.23
+   Compiling aho-corasick v1.1.5
+   Compiling pulp v0.22.3
+   Compiling getrandom v0.4.3
+   Compiling regex-syntax v0.8.12
+   Compiling serde_json v1.0.154
+   Compiling typenum v1.20.1
+   Compiling serde_derive v1.0.229
+   Compiling zerocopy-derive v0.8.66
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling zerofrom v0.1.8
+   Compiling zeroize_derive v1.5.0
+   Compiling yoke v0.8.4
+   Compiling bytemuck v1.25.2
+   Compiling regex-automata v0.4.19
+   Compiling zeroize v1.9.2
+   Compiling num-complex v0.4.6
+   Compiling tracing-attributes v0.1.31
+   Compiling zerovec-derive v0.11.7
+   Compiling raw-cpuid v11.6.0
+   Compiling errno v0.3.15
+   Compiling fnv v1.0.7
+   Compiling dyn-stack-macros v0.1.3
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling anyhow v1.0.105
+   Compiling reborrow v0.5.5
+   Compiling pulp-wasm-simd-flag v0.1.1
+   Compiling dyn-stack v0.13.2
+   Compiling darling_core v0.20.11
+   Compiling zerovec v0.11.9
+   Compiling ppv-lite86 v0.2.21
+   Compiling tracing v0.1.44
+   Compiling rand_chacha v0.9.0
+   Compiling signal-hook-registry v1.4.8
+   Compiling rand v0.9.5
+   Compiling displaydoc v0.2.7
+   Compiling tokio-macros v2.7.2
+   Compiling rand_distr v0.5.1
+   Compiling mio v1.2.5
+   Compiling socket2 v0.6.5
+   Compiling seq-macro v0.3.6
+   Compiling rustix v1.1.6
+   Compiling half v2.7.1
+   Compiling tokio v1.54.1
+   Compiling gemm-common v0.19.0
+   Compiling darling_macro v0.20.11
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4

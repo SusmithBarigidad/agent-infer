@@ -1,7 +1,7 @@
 # Benchmark Results
 
 > **Hardware Scope & Integrity Notice**:  
-> All measurements below were executed directly on **Apple M3 Pro (`arm64`, 11 CPU cores, 18 GB unified RAM, Metal 4, macOS Darwin 27.2.0)**. Because this host has no NVIDIA CUDA GPU, GPU execution experiments use either `ZeroDelay` (pure Rust CPU control-plane overhead), `ScaledLatency(50)` (calibrated H100-SXM-80GB roofline simulator), or Candle CPU/Metal (`tiny-test` Qwen3). **Simulated and Apple Metal results do NOT demonstrate NVIDIA CUDA performance; use `deploy/gcp/` and `scripts/bench_gpu_comparison.sh` to validate Qwen3-0.6B/4B/8B on actual NVIDIA hardware.**
+> Sections **1–7** were executed on **Apple M3 Pro (`arm64`, 11 CPU cores, 18 GB unified RAM, Metal 4, macOS Darwin 27.2.0)** using either `ZeroDelay`, `ScaledLatency(50)` (simulated H100 roofline), or Apple Metal Candle. **Section 8 (`EXP-10`)** contains physical **NVIDIA A40 48 GB** CUDA measurements against PyTorch `2.14.0+cu130`, `vLLM 0.34.0`, and `SGLang 0.5.9` on `Qwen/Qwen3-0.6B/4B/8B` (`BF16`). Simulated, Apple Metal, and physical NVIDIA A40 results remain strictly separated throughout.
 
 ---
 
@@ -176,9 +176,36 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ---
 
-## 8. Pending NVIDIA GPU Validation (Qwen3-8B vs. vLLM, SGLang, `mistral.rs`)
+## 8. Physical NVIDIA A40 (48 GB) CUDA Validation (`EXP-10`, Qwen3-0.6B / 4B / 8B `BF16`)
 
-Because this development machine lacks an NVIDIA GPU, direct apples-to-apples GPU comparisons for Qwen3-8B against vLLM, SGLang, and `mistral.rs` could not be measured locally. Reproducible GCP provisioning and comparison scripts are provided in:
-- [deploy/gcp/provision_gpu_vm.sh](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/provision_gpu_vm.sh)
-- [deploy/gcp/deploy_and_bench.sh](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/deploy_and_bench.sh)
-- [scripts/bench_gpu_comparison.sh](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/scripts/bench_gpu_comparison.sh)
+> **Real NVIDIA Hardware**: Executed on Runpod `NVIDIA A40` (`46,068 MiB` VRAM, CC `8.6`, CUDA `12.8`, `Intel Xeon Gold 6342`) against `PyTorch 2.14.0+cu130`, `vLLM 0.34.0` (FlashAttention-2 + `--enable-prefix-caching --enable-chunked-prefill`), and `SGLang 0.5.9` (RadixAttention + FlashInfer + chunked prefill). Full raw outputs, ablations, and negative findings in [EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md) and [results/runpod_a40/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40/results/).
+
+### 8A. Phase 1: Single-Stream CUDA `BF16` Correctness & Throughput (3 Trials ± 95% CI)
+
+| Model | Engine (`BF16`) | Prefill tok/s | Decode tok/s | TTFT ms | TPOT ms | Peak VRAM | Greedy Agreement |
+|---|---|---:|---:|---:|---:|---:|---|
+| `Qwen3-0.6B` | Candle CUDA | **3,816.60 ± 104.86** | **149.84 ± 7.59** | **7.95** | **6.67** | 1,515 MiB | **70/70 (100%)** vs CPU `F32`; **3/3** vs PyTorch |
+| `Qwen3-0.6B` | PyTorch Eager | 889.96 ± 224.77 | 30.60 ± 9.14 | 34.31 | 33.25 | 1,161 MiB | Reference |
+| `Qwen3-4B` | Candle CUDA | **1,407.60 ± 1.26** | **51.68 ± 0.19** | **21.55** | **19.34** | 8,043 MiB | Exact `factual_qa`/`rust_code`; BF16 near-tie tok 0 `arithmetic` |
+| `Qwen3-4B` | PyTorch Eager | 850.51 ± 162.56 | 29.65 ± 4.15 | 35.81 | 34.08 | 7,752 MiB | Reference |
+| `Qwen3-8B` | Candle CUDA | **854.57 ± 2.42** | **31.03 ± 0.13** | **35.50** | **32.22** | 16,011 MiB | Exact `factual_qa`/`rust_code`; BF16 tie tok 6 `arithmetic` |
+| `Qwen3-8B` | PyTorch Eager | 776.24 ± 47.51 | 27.66 ± 2.60 | 39.09 | 36.24 | 15,650 MiB | Reference |
+
+### 8B. Phase 3: Head-to-Head `Qwen/Qwen3-8B` (`BF16`) via `/v1/completions` SSE
+
+| Workload | `agent-infer` Wall / Out tok/s / TTFT P50 / TPOT P50 | `vLLM 0.34.0` Wall / Out tok/s / TTFT P50 / TPOT P50 | `SGLang 0.5.9` Wall / Out tok/s / TTFT P50 / TPOT P50 |
+|---|---|---|---|
+| `cold_concurrency_c1` (`321` in) | 1,432.3 ms / 26.5 / 101.2 ms / 35.0 ms | 1,191.3 ms / 31.9 / 85.0 ms / 29.1 ms | **1,181.0 ms** / **32.2** / **78.3 ms** / **29.0 ms** |
+| `cold_concurrency_c8` | 3,391.4 ms / 89.6 / 606.6 ms / 72.5 ms | 1,575.2 ms / 193.0 / **379.9 ms** / 30.7 ms | **1,552.0 ms** / **195.9** / 407.2 ms / **29.9 ms** |
+| `cold_concurrency_c16` | 6,017.1 ms / 101.0 / 1,146.2 ms / 128.1 ms | 2,009.5 ms / 302.6 / 685.2 ms / **34.1 ms** | **1,955.1 ms** / **311.0** / **559.3 ms** / 36.5 ms |
+| `cold_concurrency_c32` | 11,398.2 ms / 106.7 / 1,704.0 ms / 252.1 ms | 2,867.0 ms / 424.1 / **992.7 ms** / 47.9 ms | **2,782.0 ms** / **437.1** / 1,295.4 ms / **38.4 ms** |
+| `cold_concurrency_c64` | 61,270.7 ms / 39.7 / 3,732.5 ms / 1,512.5 ms | 4,641.3 ms / 524.0 / 1,908.8 ms / 75.1 ms | **4,417.2 ms** / **550.6** / **1,858.4 ms** / **66.6 ms** |
+| `shared_prefix_burst_c16` (`24,774` in) | 16,957.5 ms / 29.5 / 5,225.4 ms / 354.7 ms | **1,631.7 ms** / **310.7** / **490.4 ms** / 32.8 ms | 1,916.1 ms / 262.5 / 799.0 ms / **32.1 ms** |
+| `parallel_subagents_c32` (`32,204` in) | 28,701.7 ms / 53.0 / 6,625.0 ms / 459.7 ms | **2,155.4 ms** / **712.1** / **496.5 ms** / 35.1 ms | 2,529.7 ms / 607.2 / 911.7 ms / **34.0 ms** |
+| `sequential_agent_dag` | 11,876.0 ms / 33.6 / 1,206.6 ms / 101.5 ms | 4,105.7 ms / **95.5** / 150.8 ms / 30.2 ms | **3,958.5 ms** / 91.2 / **126.2 ms** / **30.1 ms** |
+| `mixed_prefill_decode` | 9,413.0 ms / 53.0 / **1,182.9 ms** / 365.3 ms | 2,780.2 ms / 180.2 / 1,981.3 ms / 35.5 ms | **2,692.6 ms** / **185.7** / 1,886.2 ms / **35.2 ms** |
+
+### 8C. Candid Hardware Findings & Root Causes (`EXP-10`)
+- **CPU Scheduling Overhead Confirmed Negligible on Real Hardware**: Across all 261 HTTP requests (`795` steps), `agent-infer` live `scheduler_step_us` stayed at **43 µs P50** (`11–49 µs` per workload), `< 0.15%` of GPU forward-pass time.
+- **Batched Kernel Bottleneck**: `PagedCandleQwen3Executor` iterates sequentially per sequence over `slice_set` and `index_select` + `matmul`, causing `agent-infer` decode TPOT to scale linearly with concurrency (`13x–14x` slower than `vLLM` FlashAttention-2 and `SGLang` FlashInfer + CUDA graphs at `C=64` on `8B`, `49x–75x` on `0.6B`).
+- **Real Chat-Template BPE `RadixCache` Root Bug**: Real Qwen3 BPE `<|im_start|>user\n` is 3 tokens (`[151644, 872, 198]`, `< block_size=16`), so [radix.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-cache/src/radix.rs#L279-L304) (`children` keyed by `tokens[0]`) exited on `common_aligned == 0`, causing `prefix_cache_hits = 0` on BPE bursts while `vLLM` hit `65.8%` (`124,352 / 189,024`) and `SGLang` hit `61.0%` (`115,316 / 189,034`). Keying child edges by `block_size` hash fixes this for real tokenizers.

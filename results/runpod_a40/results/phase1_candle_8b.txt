@@ -1,0 +1,22 @@
+=== Pretrained Qwen/Qwen3-8B Validation (device=cuda, dtype=BF16, load_ms=56628.6) ===
+Incremental KV vs Full Prefill (Prompt 1, 25 toks): max_abs_diff=0.468750, argmax_match=true
+
+--- Prompt 1: factual_qa (25 input toks, 8 output toks) ---
+USER: What is the capital of France? Answer in one short sentence.
+OUTPUT: The capital of France is Paris.
+OUTPUT_IDS: [785, 6722, 315, 9625, 374, 12095, 13, 151645]
+
+--- Prompt 2: arithmetic (29 input toks, 32 output toks) ---
+USER: Compute 17 * 23 step by step and give the final integer.
+OUTPUT: We are asked to compute:\n\n$$\n17 \times 23\n$$\n\n---\n\n### Step 1: Break down the multiplication\n\nWe can use
+OUTPUT_IDS: [1654, 525, 4588, 311, 12564, 1447, 14085, 198, 16, 22, 1124, 15136, 220, 17, 18, 198, 14085, 271, 44364, 14374, 14822, 220, 16, 25, 15623, 1495, 279, 46444, 271, 1654, 646, 990]
+
+--- Prompt 3: rust_code (37 input toks, 32 output toks) ---
+USER: Write a concise Rust function `fn add(a: i32, b: i32) -> i32`.
+OUTPUT: Sure! Here's a concise Rust function that adds two integers:\n\n```rust\nfn add(a: i32, b: i32) -> i
+OUTPUT_IDS: [39814, 0, 5692, 594, 264, 63594, 33789, 729, 429, 11367, 1378, 25780, 1447, 73594, 35788, 198, 8822, 912, 2877, 25, 600, 18, 17, 11, 293, 25, 600, 18, 17, 8, 1464, 600]
+Trial 1: prefill=853.54 tok/s, decode=30.97 tok/s, mean_ttft=35.54 ms, mean_tpot=32.28 ms
+Trial 2: prefill=854.69 tok/s, decode=31.04 tok/s, mean_ttft=35.49 ms, mean_tpot=32.18 ms
+Trial 3: prefill=855.48 tok/s, decode=31.07 tok/s, mean_ttft=35.46 ms, mean_tpot=32.19 ms
+
+SUMMARY (cuda | BF16 | 3 trials): Prefill=854.57 ± 2.42 tok/s | Decode=31.03 ± 0.13 tok/s | TTFT=35.50 ± 0.10 ms | TPOT=32.22 ± 0.13 ms

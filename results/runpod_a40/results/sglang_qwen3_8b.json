@@ -1,0 +1,812 @@
+{
+  "engine": "sglang",
+  "url": "http://127.0.0.1:8080",
+  "model": "Qwen/Qwen3-8B",
+  "suite": "all",
+  "timestamp_utc": "2026-11-29T21:13:42Z",
+  "workloads": {
+    "correctness": [
+      {
+        "label": "factual_qa",
+        "prompt": "What is the capital of France? Answer in one short sentence.",
+        "status": 200,
+        "ttft_ms": 8412.86478296388,
+        "tpot_ms": 28.542788000777364,
+        "itls_ms": [
+          27.651826036162674,
+          28.316929936408997,
+          29.223666060715914,
+          28.334086993709207,
+          29.36480799689889,
+          28.3654109807685
+        ],
+        "e2e_ms": 8614.541918970644,
+        "chunks": 7,
+        "text": "The capital of France is Paris."
+      },
+      {
+        "label": "arithmetic",
+        "prompt": "Compute 17 * 23 step by step and state the final integer.",
+        "status": 200,
+        "ttft_ms": 63.89142700936645,
+        "tpot_ms": 28.896941603826626,
+        "itls_ms": [
+          28.38443696964532,
+          29.00916407816112,
+          28.745880932547152,
+          28.812478994950652,
+          28.926188009791076,
+          29.01627100072801,
+          28.837435063906014,
+          28.55785400606692,
+          29.156871954910457,
+          29.048259020783007,
+          28.996863984502852,
+          28.502620989456773,
+          28.73299503698945,
+          28.89482700265944,
+          28.95641198847443,
+          28.87403394561261,
+          28.751230100169778,
+          29.063662979751825,
+          28.783904970623553,
+          28.786118025891483,
+          28.988000936806202,
+          28.621030040085316,
+          28.940115007571876,
+          29.798693023622036,
+          28.431726968847215,
+          28.679737937636673,
+          28.652360080741346,
+          28.82336499169469,
+          28.90094497706741,
+          28.98628602270037,
+          28.96529796998948,
+          28.871912974864244,
+          28.929196065291762,
+          28.77572795841843,
+          28.703197021968663,
+          29.26268894225359,
+          28.788288007490337,
+          28.808520059101284,
+          29.327747994102538,
+          28.817311977036297,
+          29.311020975001156,
+          28.557902085594833,
+          28.935180976986885,
+          28.695615008473396,
+          29.08304298762232,
+          29.566928977146745,
+          28.198807034641504,
+          28.961850912310183,
+          29.13866809103638,
+          28.775797924026847,
+          29.202064033597708,
+          28.81971898023039,
+          28.678574017249048,
+          28.968118014745414,
+          29.0024719433859,
+          28.86016108095646,
+          28.19089696276933,
+          29.382662032730877,
+          29.304411029443145,
+          28.842289932072163,
+          28.876023017801344,
+          29.35316297225654,
+          28.89229403808713
+        ],
+        "e2e_ms": 1884.7915059886873,
+        "chunks": 64,
+        "text": "We are asked to compute:\n\n$$\n17 \\times 23\n$$\n\n### Step 1: Break down the multiplication\nWe can use the distributive property to make the multiplication easier:\n\n$$\n17 \\times 23 = 17 \\times (20 + 3)\n$$"
+      },
+      {
+        "label": "rust_code",
+        "prompt": "Write a concise Rust function `fn add(a: i32, b: i32) -> i32`.",
+        "status": 200,
+        "ttft_ms": 64.94887499138713,
+        "tpot_ms": 28.899740296455615,
+        "itls_ms": [
+          28.45856500789523,
+          28.802981949411333,
+          29.56521196756512,
+          28.65948702674359,
+          28.548736008815467,
+          28.94574007950723,
+          28.877700911834836,
+          28.81635306403041,
+          29.071129974909127,
+          28.979748021811247,
+          28.81743700709194,
+          28.477506944909692,
+          28.8294879719615,
+          29.17283005081117,
+          28.420803020708263,
+          28.894857969135046,
+          29.02112202718854,
+          28.64960499573499,
+          29.19883595313877,
+          29.053286067210138,
+          28.774493956007063,
+          28.78307201899588,
+          29.0122979786247,
+          28.291287017054856,
+          29.031503945589066,
+          29.22794607002288,
+          28.930530999787152,
+          28.731068945489824,
+          29.26392899826169,
+          29.08353798557073,
+          28.618177049793303,
+          28.87854096479714,
+          28.73485500458628,
+          29.15931900497526,
+          28.808786999434233,
+          28.832360985688865,
+          28.986991033889353,
+          29.10770196467638,
+          28.77453505061567,
+          28.785150032490492,
+          29.197230003774166,
+          29.17714894283563,
+          28.218228952027857,
+          29.03000102378428,
+          29.627957032062113,
+          28.489115997217596,
+          29.47059995494783
+        ],
+        "e2e_ms": 1423.6157769337296,
+        "chunks": 48,
+        "text": "Sure! Here's a concise Rust function that adds two integers:\n\n```rust\nfn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n```\n\nThis function takes two `"
+      },
+      {
+        "label": "json_schema",
+        "prompt": "Return compact JSON with keys `language`=\"rust\" and `zero_python`=true.",
+        "status": 200,
+        "ttft_ms": 63.76350193750113,
+        "tpot_ms": 28.81650673225522,
+        "itls_ms": [
+          28.375323046930134,
+          28.76283193472773,
+          28.869544039480388,
+          28.79270794801414,
+          29.371713055297732,
+          28.79414602648467,
+          28.72303791809827,
+          28.811039053834975,
+          28.827534057199955,
+          29.040707973763347,
+          28.567682020366192,
+          28.974697925150394,
+          28.277080040425062,
+          28.702570009045303,
+          29.356985935010016
+        ],
+        "e2e_ms": 525.4064979963005,
+        "chunks": 16,
+        "text": "```json\n{\"language\": \"rust\", \"zero_python\": true}\n```"
+      },
+      {
+        "label": "kv_concept",
+        "prompt": "In one sentence, what is KV-cache paging in LLM inference?",
+        "status": 200,
+        "ttft_ms": 63.848034013062716,
+        "tpot_ms": 28.860854398226365,
+        "itls_ms": [
+          28.70627900119871,
+          28.87090400326997,
+          28.63205794710666,
+          29.07695807516575,
+          28.888211934827268,
+          29.040339053608477,
+          28.439709916710854,
+          29.316376079805195,
+          28.708816971629858,
+          28.708947938866913,
+          28.87189807370305,
+          29.017747030593455,
+          28.153990977443755,
+          28.85319502092898,
+          28.730222955346107,
+          28.98314595222473,
+          29.789686086587608,
+          28.810050920583308,
+          28.59225799329579,
+          28.872788068838418,
+          28.67662999778986,
+          29.009004938416183,
+          28.849764028564095,
+          29.317453037947416,
+          28.717680950649083,
+          28.947142069227993,
+          28.85474089998752,
+          28.444357099942863,
+          29.075917904265225,
+          28.677585069090128,
+          28.943271026946604,
+          29.1561889462173,
+          28.426156961359084,
+          29.230571002699435,
+          28.748558019287884,
+          28.81932200398296,
+          28.708611032925546,
+          29.150935006327927,
+          28.878047945909202,
+          28.738653985783458
+        ],
+        "e2e_ms": 1248.6304650083184,
+        "chunks": 41,
+        "text": "KV-cache paging in LLM inference is a technique used to efficiently manage the memory storage of key-value pairs for attention mechanisms by dynamically allocating and reusing memory pages to handle long sequences without exceeding available memory."
+      }
+    ],
+    "cold_concurrency_c1": {
+      "requests": 1,
+      "ok": 1,
+      "wall_ms": 1181.04,
+      "rps": 0.85,
+      "total_output_chunks": 38,
+      "output_chunks_per_s": 32.18,
+      "ttft_ms": {
+        "count": 1,
+        "mean": 78.276,
+        "ci95": 0.0,
+        "p50": 78.276,
+        "p95": 78.276,
+        "p99": 78.276
+      },
+      "tpot_ms": {
+        "count": 1,
+        "mean": 28.988,
+        "ci95": 0.0,
+        "p50": 28.988,
+        "p95": 28.988,
+        "p99": 28.988
+      },
+      "e2e_ms": {
+        "count": 1,
+        "mean": 1180.587,
+        "ci95": 0.0,
+        "p50": 1180.587,
+        "p95": 1180.587,
+        "p99": 1180.587
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 3,
+        "gpu_util_mean_pct": 100.0,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41139.0,
+        "vram_used_peak_mib": 41139.0,
+        "power_mean_w": 233.9
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 321.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 39.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 1.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64."
+      ]
+    },
+    "cold_concurrency_c8": {
+      "requests": 8,
+      "ok": 8,
+      "wall_ms": 1552.03,
+      "rps": 5.15,
+      "total_output_chunks": 304,
+      "output_chunks_per_s": 195.87,
+      "ttft_ms": {
+        "count": 8,
+        "mean": 371.167,
+        "ci95": 84.728,
+        "p50": 407.193,
+        "p95": 407.524,
+        "p99": 407.524
+      },
+      "tpot_ms": {
+        "count": 8,
+        "mean": 30.885,
+        "ci95": 2.298,
+        "p50": 29.914,
+        "p95": 37.686,
+        "p99": 37.686
+      },
+      "e2e_ms": {
+        "count": 8,
+        "mean": 1549.317,
+        "ci95": 0.331,
+        "p50": 1549.502,
+        "p95": 1549.817,
+        "p99": 1549.817
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 3,
+        "gpu_util_mean_pct": 66.67,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41307.0,
+        "vram_used_peak_mib": 41391.0,
+        "power_mean_w": 211.1
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 2568.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 312.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 8.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64."
+      ]
+    },
+    "cold_concurrency_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 1955.08,
+      "rps": 8.18,
+      "total_output_chunks": 608,
+      "output_chunks_per_s": 310.98,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 592.614,
+        "ci95": 79.7,
+        "p50": 559.275,
+        "p95": 752.263,
+        "p99": 752.327
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 35.598,
+        "ci95": 2.161,
+        "p50": 36.511,
+        "p95": 36.528,
+        "p99": 48.062
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 1950.482,
+        "ci95": 0.133,
+        "p50": 1950.546,
+        "p95": 1950.723,
+        "p99": 1950.962
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 4,
+        "gpu_util_mean_pct": 100.0,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41571.0,
+        "vram_used_peak_mib": 41631.0,
+        "power_mean_w": 250.5
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 5158.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 624.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 16.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64."
+      ]
+    },
+    "cold_concurrency_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 2781.96,
+      "rps": 11.5,
+      "total_output_chunks": 1216,
+      "output_chunks_per_s": 437.1,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 1050.468,
+        "ci95": 117.427,
+        "p50": 1295.443,
+        "p95": 1442.493,
+        "p99": 1442.844
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 45.084,
+        "ci95": 3.194,
+        "p50": 38.396,
+        "p95": 53.759,
+        "p99": 69.116
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 2769.894,
+        "ci95": 0.496,
+        "p50": 2769.793,
+        "p95": 2772.249,
+        "p99": 2772.712
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 6,
+        "gpu_util_mean_pct": 85.17,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41791.0,
+        "vram_used_peak_mib": 41823.0,
+        "power_mean_w": 259.0
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 10326.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 1248.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 32.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64."
+      ]
+    },
+    "cold_concurrency_c64": {
+      "requests": 64,
+      "ok": 64,
+      "wall_ms": 4417.23,
+      "rps": 14.49,
+      "total_output_chunks": 2432,
+      "output_chunks_per_s": 550.57,
+      "ttft_ms": {
+        "count": 64,
+        "mean": 1782.708,
+        "ci95": 184.738,
+        "p50": 1858.381,
+        "p95": 2829.772,
+        "p99": 2829.979
+      },
+      "tpot_ms": {
+        "count": 64,
+        "mean": 68.641,
+        "ci95": 5.012,
+        "p50": 66.61,
+        "p95": 97.272,
+        "p99": 97.28
+      },
+      "e2e_ms": {
+        "count": 64,
+        "mean": 4401.099,
+        "ci95": 0.445,
+        "p50": 4401.696,
+        "p95": 4403.322,
+        "p99": 4403.514
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 9,
+        "gpu_util_mean_pct": 88.11,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41823.0,
+        "vram_used_peak_mib": 41823.0,
+        "power_mean_w": 258.7
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 20662.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 2496.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 64.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64.",
+        "The provided code snippet shows multiple duplicate implementations of the `schedule_step` function, each creating a `Batch` with a capacity based on the minimum of the queue length and 64."
+      ]
+    },
+    "shared_prefix_burst_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 1916.1,
+      "rps": 8.35,
+      "total_output_chunks": 503,
+      "output_chunks_per_s": 262.51,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 763.018,
+        "ci95": 64.215,
+        "p50": 798.984,
+        "p95": 800.21,
+        "p99": 800.331
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 33.23,
+        "ci95": 2.087,
+        "p50": 32.059,
+        "p95": 33.611,
+        "p99": 48.101
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 1808.927,
+        "ci95": 24.539,
+        "p50": 1796.542,
+        "p95": 1910.878,
+        "p99": 1910.949
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 4,
+        "gpu_util_mean_pct": 74.75,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41825.0,
+        "vram_used_peak_mib": 41827.0,
+        "power_mean_w": 226.2
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 24774.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 519.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 16.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The function `schedule_step` is redundantly defined multiple times with identical implementations, which can be consolidated into a single definition to improve code clarity and maintainability.",
+        "The function `schedule_step` is duplicated multiple times, which can be improved by refactoring it into a single implementation to avoid redundancy and enhance maintainability.",
+        "The function `schedule_step` is duplicated multiple times, which can be refactored into a single implementation to reduce code redundancy and improve maintainability."
+      ]
+    },
+    "parallel_subagents_c16": {
+      "requests": 16,
+      "ok": 16,
+      "wall_ms": 2418.33,
+      "rps": 6.62,
+      "total_output_chunks": 768,
+      "output_chunks_per_s": 317.57,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 845.67,
+        "ci95": 96.652,
+        "p50": 929.733,
+        "p95": 929.892,
+        "p99": 929.935
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 33.294,
+        "ci95": 2.055,
+        "p50": 31.508,
+        "p95": 34.774,
+        "p99": 47.045
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 2415.328,
+        "ci95": 0.265,
+        "p50": 2415.332,
+        "p95": 2415.998,
+        "p99": 2416.037
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 5,
+        "gpu_util_mean_pct": 82.2,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41828.2,
+        "vram_used_peak_mib": 41829.0,
+        "power_mean_w": 253.2
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 16092.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 768.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 16.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code shows **15 duplicate** `schedule_step` functions, all with the **same implementation**:\n\n```rust\nfn schedule_step(queue: &[Request], kv_free: usize, budget: usize) -> Batch {\n    Batch",
+        "The error path in the provided code is **not actually present** \u2014 the code only contains **duplicate function definitions** of `schedule_step`, all of which do **nothing** except call `Batch::with_capacity(...)`.\n\n### Concise",
+        "The provided code shows **15 duplicate** `schedule_step` functions, all with the **same implementation**:\n\n```rust\nfn schedule_step(queue: &[Request], kv_free: usize, budget: usize) -> Batch {\n    Batch"
+      ]
+    },
+    "shared_prefix_burst_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 2301.41,
+      "rps": 13.9,
+      "total_output_chunks": 1043,
+      "output_chunks_per_s": 453.2,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 1046.378,
+        "ci95": 48.155,
+        "p50": 1081.189,
+        "p95": 1083.046,
+        "p99": 1083.26
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 35.971,
+        "ci95": 1.578,
+        "p50": 34.945,
+        "p95": 40.875,
+        "p99": 59.548
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 2219.702,
+        "ci95": 18.496,
+        "p50": 2205.211,
+        "p95": 2292.587,
+        "p99": 2292.655
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 5,
+        "gpu_util_mean_pct": 79.8,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41829.0,
+        "vram_used_peak_mib": 41829.0,
+        "power_mean_w": 250.6
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 49558.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 1075.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 32.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The function `schedule_step` is redundantly defined multiple times with identical implementations, which can be consolidated into a single definition to improve code clarity and maintainability.",
+        "The function `schedule_step` is duplicated multiple times, which can be improved by refactoring it into a single implementation to avoid redundancy and enhance maintainability.",
+        "The function `schedule_step` is duplicated multiple times, which can be improved by refactoring it into a single implementation to avoid redundancy and enhance maintainability."
+      ]
+    },
+    "parallel_subagents_c32": {
+      "requests": 32,
+      "ok": 32,
+      "wall_ms": 2529.72,
+      "rps": 12.65,
+      "total_output_chunks": 1536,
+      "output_chunks_per_s": 607.18,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 879.196,
+        "ci95": 41.222,
+        "p50": 911.698,
+        "p95": 913.657,
+        "p99": 913.734
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 34.73,
+        "ci95": 0.882,
+        "p50": 34.031,
+        "p95": 36.106,
+        "p99": 48.142
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 2521.111,
+        "ci95": 0.339,
+        "p50": 2521.46,
+        "p95": 2522.247,
+        "p99": 2522.617
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 5,
+        "gpu_util_mean_pct": 80.0,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41829.0,
+        "vram_used_peak_mib": 41829.0,
+        "power_mean_w": 248.5
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 32204.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 1536.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 32.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.0
+      },
+      "sample_outputs": [
+        "The provided code shows **multiple duplicate** `schedule_step` functions with identical implementations. This is likely a **code duplication issue**, which is a common source of bugs and maintenance problems.\n\n### \u2705 Concise Inspection of the Error Path:\n\n",
+        "The error path in **Subagent 1** is likely due to **duplicate function definitions** in the Rust codebase.\n\n### \u2705 Concise Error Path:\n- **Multiple duplicate `schedule_step` functions** with the same signature are",
+        "The provided code shows **multiple duplicate** `schedule_step` functions with identical implementations. This is likely a **code duplication issue**, which is a common source of bugs and maintenance problems.\n\n### \u2705 **Error Path #2 (Conc"
+      ]
+    },
+    "sequential_agent_dag": {
+      "requests": 14,
+      "ok": 14,
+      "wall_ms": 3958.51,
+      "rps": 3.54,
+      "total_output_chunks": 361,
+      "output_chunks_per_s": 91.2,
+      "ttft_ms": {
+        "count": 14,
+        "mean": 121.368,
+        "ci95": 16.682,
+        "p50": 126.22,
+        "p95": 144.791,
+        "p99": 172.06
+      },
+      "tpot_ms": {
+        "count": 14,
+        "mean": 30.029,
+        "ci95": 0.391,
+        "p50": 30.052,
+        "p95": 30.871,
+        "p99": 31.628
+      },
+      "e2e_ms": {
+        "count": 14,
+        "mean": 892.536,
+        "ci95": 51.837,
+        "p50": 870.699,
+        "p95": 1070.955,
+        "p99": 1075.927
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 8,
+        "gpu_util_mean_pct": 99.38,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41831.5,
+        "vram_used_peak_mib": 41833.0,
+        "power_mean_w": 247.1
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 14103.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 372.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 14.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": 0.9722497522299306
+      },
+      "sample_outputs": [
+        "- **Duplicate Function Definitions**: The `schedule_step` function is defined **14 times** with identical code, indicating a likely copy-paste error or a",
+        "The provided code contains **15 duplicate implementations** of the `schedule_step` function, all of which are identical and do nothing beyond calling `Batch::with",
+        "The code contains multiple duplicate `schedule_step` functions with identical implementations, indicating a likely code duplication or refactoring issue."
+      ]
+    },
+    "mixed_prefill_decode": {
+      "requests": 24,
+      "ok": 24,
+      "wall_ms": 2692.56,
+      "rps": 8.91,
+      "total_output_chunks": 500,
+      "output_chunks_per_s": 185.7,
+      "ttft_ms": {
+        "count": 24,
+        "mean": 1687.246,
+        "ci95": 177.564,
+        "p50": 1886.222,
+        "p95": 1887.433,
+        "p99": 1887.487
+      },
+      "tpot_ms": {
+        "count": 24,
+        "mean": 43.756,
+        "ci95": 7.666,
+        "p50": 35.238,
+        "p95": 78.034,
+        "p99": 103.385
+      },
+      "e2e_ms": {
+        "count": 24,
+        "mean": 2607.926,
+        "ci95": 25.539,
+        "p50": 2586.628,
+        "p95": 2690.081,
+        "p99": 2690.274
+      },
+      "gpu_smi": {
+        "available": true,
+        "samples": 6,
+        "gpu_util_mean_pct": 83.0,
+        "gpu_util_peak_pct": 100.0,
+        "vram_used_mean_mib": 41833.0,
+        "vram_used_peak_mib": 41833.0,
+        "power_mean_w": 257.1
+      },
+      "telemetry_delta": {
+        "sglang:prompt_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 13100.0,
+        "sglang:generation_tokens_total{model_name=\"Qwen/Qwen3-8B\"}": 516.0,
+        "sglang:num_requests_total{model_name=\"Qwen/Qwen3-8B\"}": 24.0,
+        "sglang:cache_hit_rate{engine_type=\"unified\",model_name=\"Qwen/Qwen3-8B\",moe_ep_rank=\"0\",pp_rank=\"0\",tp_rank=\"0\"}": -0.9722497522299306
+      },
+      "sample_outputs": [
+        "- The provided code contains multiple duplicate `schedule_step` functions with identical implementations, suggesting a possible code duplication or template repetition",
+        "- The provided code contains multiple duplicate `schedule_step` functions with identical implementations, suggesting a possible code duplication or template repetition",
+        "- The provided code contains multiple duplicate `schedule_step` functions with identical implementations, suggesting a possible code duplication or template repetition"
+      ]
+    }
+  }
+}

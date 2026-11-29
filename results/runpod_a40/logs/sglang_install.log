@@ -1,0 +1,138 @@
++ export UV_CACHE_DIR=/workspace/uv-cache
++ UV_CACHE_DIR=/workspace/uv-cache
++ uv venv --python python3 /workspace/venv-sglang
+Using CPython 3.12.3 interpreter at: /usr/local/bin/python
+Creating virtual environment at: /workspace/venv-sglang
+Activate with: source /workspace/venv-sglang/bin/activate
++ uv pip install --python /workspace/venv-sglang/bin/python 'sglang[all]'
+Using Python 3.12.3 environment at: /workspace/venv-sglang
+Resolved 197 packages in 3.29s
+Downloading tokenizers (3.1MiB)
+Downloading numpy (15.0MiB)
+Downloading lxml (5.0MiB)
+Downloading nvidia-nvjitlink-cu12 (37.4MiB)
+Downloading sympy (6.0MiB)
+Downloading nvidia-cufft-cu12 (184.2MiB)
+Downloading nvidia-nccl-cu12 (307.4MiB)
+Downloading sgl-kernel (510.8MiB)
+Downloading nvidia-cudnn-frontend (5.4MiB)
+Downloading openai-harmony (2.9MiB)
+Downloading pycountry (7.7MiB)
+Downloading pandas (11.5MiB)
+Downloading nvidia-cuda-cupti-cu12 (9.8MiB)
+Downloading hf-xet (4.1MiB)
+Downloading sglang (5.0MiB)
+Downloading nvidia-cudnn-cu12 (674.0MiB)
+Downloading nvidia-nvshmem-cu12 (118.9MiB)
+Downloading cryptography (4.5MiB)
+Downloading triton (162.6MiB)
+Downloading flashinfer-python (7.3MiB)
+Downloading uvloop (4.3MiB)
+Downloading vsa (3.0MiB)
+Downloading pyarrow (52.5MiB)
+Downloading flashinfer-cubin (143.7MiB)
+Downloading nvidia-cutlass-dsl (55.9MiB)
+Downloading nvidia-cusolver-cu12 (255.1MiB)
+Downloading cuda-bindings (5.8MiB)
+Downloading jedi (4.7MiB)
+Downloading torch (858.1MiB)
+Downloading torchao (5.4MiB)
+Downloading transformers (11.4MiB)
+Downloading llguidance (14.3MiB)
+Downloading nvidia-cusparse-cu12 (274.9MiB)
+Downloading diffusers (4.4MiB)
+Downloading apache-tvm-ffi (3.4MiB)
+Downloading grpcio (7.0MiB)
+Downloading xgrammar (8.5MiB)
+Downloading torchvision (7.7MiB)
+Downloading opencv-python-headless (47.5MiB)
+Downloading imageio-ffmpeg (25.7MiB)
+Downloading decord2 (25.4MiB)
+Downloading nvidia-cuda-nvrtc-cu12 (84.0MiB)
+Downloading modelscope (5.8MiB)
+Downloading scipy (33.7MiB)
+Downloading nvidia-cublas-cu12 (566.8MiB)
+Downloading pillow (6.3MiB)
+Downloading nvidia-cusparselt-cu12 (273.9MiB)
+Downloading hf-transfer (3.4MiB)
+Downloading nvidia-curand-cu12 (60.7MiB)
+Downloading st-attn (3.4MiB)
+ Downloading openai-harmony
+Downloading py-spy (2.8MiB)
+ Downloading tokenizers
+ Downloading vsa
+Downloading anthropic (2.6MiB)
+Downloading timm (2.4MiB)
+ Downloading apache-tvm-ffi
+Downloading pycryptodomex (2.2MiB)
+ Downloading hf-transfer
+Downloading torchaudio (2.0MiB)
+ Downloading st-attn
+Downloading aiohttp (1.8MiB)
+ Downloading hf-xet
+Downloading torchcodec (1.8MiB)
+ Downloading diffusers
+Downloading sentencepiece (1.6MiB)
+ Downloading uvloop
+Downloading soundfile (1.3MiB)
+ Downloading cryptography
+Downloading tiktoken (1.1MiB)
+ Downloading sglang
+Downloading nvidia-cufile-cu12 (1.1MiB)
+ Downloading lxml
+ Downloading torchao
+ Downloading timm
+ Downloading aiohttp
+ Downloading torchaudio
+ Downloading nvidia-cudnn-frontend
+ Downloading pycryptodomex
+ Downloading soundfile
+ Downloading tiktoken
+ Downloading py-spy
+ Downloading cuda-bindings
+ Downloading torchcodec
+ Downloading sentencepiece
+ Downloading nvidia-cufile-cu12
+ Downloading sympy
+ Downloading pillow
+ Downloading modelscope
+ Downloading grpcio
+ Downloading torchvision
+ Downloading pycountry
+ Downloading flashinfer-python
+ Downloading xgrammar
+ Downloading nvidia-cuda-cupti-cu12
+ Downloading transformers
+ Downloading anthropic
+ Downloading llguidance
+ Downloading numpy
+ Downloading pandas
+ Downloading imageio-ffmpeg
+ Downloading decord2
+ Downloading scipy
+ Downloading nvidia-nvjitlink-cu12
+ Downloading jedi
+ Downloading opencv-python-headless
+ Downloading nvidia-cutlass-dsl
+ Downloading nvidia-curand-cu12
+ Downloading pyarrow
+ Downloading nvidia-cuda-nvrtc-cu12
+ Downloading nvidia-nvshmem-cu12
+ Downloading triton
+ Downloading nvidia-cufft-cu12
+ Downloading nvidia-cusolver-cu12
+ Downloading nvidia-cusparselt-cu12
+ Downloading nvidia-cusparse-cu12
+ Downloading nvidia-nccl-cu12
+ Downloading nvidia-cublas-cu12
+ Downloading sgl-kernel
+ Downloading nvidia-cudnn-cu12
+  × Failed to download `torch==2.9.1`
+  ├─▶ Failed to extract archive:
+  │   torch-2.9.1-cp312-cp312-manylinux_2_28_x86_64.whl
+  ├─▶ I/O operation failed during extraction
+  ╰─▶ failed to flush file
+      `/workspace/uv-cache/.tmprFI2O1/torch/lib/libc10.so`: Quota exceeded (os
+      error 122)
+  help: `torch` (v2.9.1) was included because `sglang` (v0.5.9) depends on
+        `torch`
