@@ -10,7 +10,7 @@ use std::sync::Arc;
 use axum::Router;
 use inference_executor::{
     CandleDeviceKind, CandleExecutor, GpuProfile, ModelExecutor, ModelPreset,
-    PagedCandleQwen3Executor, SimulatedGpuExecutor, SimulationTimingMode,
+    PagedCandleQwen3Executor, PagedExecutorOptConfig, SimulatedGpuExecutor, SimulationTimingMode,
 };
 use inference_memory::BlockPool;
 use inference_metrics::{MetricsRegistry, SloConfig};
@@ -40,6 +40,7 @@ pub struct ServerConfig {
     pub timing_mode: SimulationTimingMode,
     pub kv_blocks: usize,
     pub scheduler: SchedulerConfig,
+    pub paged_opts: PagedExecutorOptConfig,
 }
 
 impl Default for ServerConfig {
@@ -56,6 +57,7 @@ impl Default for ServerConfig {
             timing_mode: SimulationTimingMode::ZeroDelay,
             kv_blocks: 4096,
             scheduler: SchedulerConfig::default(),
+            paged_opts: PagedExecutorOptConfig::default(),
         }
     }
 }
@@ -115,20 +117,22 @@ pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
         }
         BackendChoice::PagedCandle => {
             if let Some(ref wdir) = cfg.weights_dir {
-                Arc::new(PagedCandleQwen3Executor::from_safetensors_dir_with_dtype(
+                Arc::new(PagedCandleQwen3Executor::from_safetensors_dir_with_opts(
                     cfg.device,
                     wdir,
                     cfg.model_preset,
                     cfg.kv_blocks,
                     cfg.scheduler.block_size_tokens,
                     cfg.dtype.as_deref(),
+                    cfg.paged_opts,
                 )?)
             } else {
-                Arc::new(PagedCandleQwen3Executor::new_tiny_deterministic(
+                Arc::new(PagedCandleQwen3Executor::new_tiny_deterministic_with_opts(
                     cfg.device,
                     tokenizer.vocab_size().min(1024),
                     cfg.kv_blocks,
                     cfg.scheduler.block_size_tokens,
+                    cfg.paged_opts,
                 )?)
             }
         }

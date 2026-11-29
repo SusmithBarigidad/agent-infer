@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
-use inference_executor::{CandleDeviceKind, ModelPreset, SimulationTimingMode};
+use inference_executor::{
+    CandleDeviceKind, ModelPreset, PagedExecutorOptConfig, SimulationTimingMode,
+};
 use inference_metrics::init_tracing;
 use inference_scheduler::{ChunkedPrefillPolicy, CoalesceConfig, SchedulerConfig};
 use inference_server::{build_app_state, build_router, BackendChoice, ServerConfig};
@@ -81,6 +83,14 @@ struct Args {
     max_prefill_tokens: usize,
     #[arg(long, default_value_t = 128)]
     max_batch_size: usize,
+    #[arg(long, default_value_t = false)]
+    disable_fused_projections: bool,
+    #[arg(long, default_value_t = false)]
+    disable_cuda_paged_attn: bool,
+    #[arg(long, default_value_t = false)]
+    disable_cuda_graphs: bool,
+    #[arg(long, default_value_t = false)]
+    use_flashinfer: bool,
 }
 
 #[tokio::main]
@@ -134,6 +144,12 @@ async fn main() -> anyhow::Result<()> {
                 ..Default::default()
             },
             ..Default::default()
+        },
+        paged_opts: PagedExecutorOptConfig {
+            enable_fused_projections: !args.disable_fused_projections,
+            enable_cuda_paged_attn: !args.disable_cuda_paged_attn,
+            enable_cuda_graphs: !args.disable_cuda_graphs,
+            use_flashinfer: args.use_flashinfer,
         },
     };
 
