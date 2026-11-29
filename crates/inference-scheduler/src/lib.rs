@@ -1,11 +1,13 @@
 //! Continuous batching scheduler, adaptive chunked prefill, KV preemption, and async engine runtime.
 
+pub mod coalescing;
 pub mod config;
 pub mod engine;
 pub mod queue;
 pub mod request;
 pub mod scheduler;
 
+pub use coalescing::{CoalesceDecision, InFlightPrefixTracker};
 pub use config::{ChunkedPrefillPolicy, CoalesceConfig, SchedulerConfig};
 pub use engine::InferenceEngine;
 pub use request::{

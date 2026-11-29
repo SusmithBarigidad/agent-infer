@@ -8,7 +8,9 @@ use inference_executor::{
 };
 use inference_memory::BlockPool;
 use inference_metrics::{MetricsRegistry, SloConfig};
-use inference_scheduler::{ChunkedPrefillPolicy, InferenceEngine, SchedulerConfig, TokenEvent};
+use inference_scheduler::{
+    ChunkedPrefillPolicy, CoalesceConfig, InferenceEngine, SchedulerConfig, TokenEvent,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::workload::{generate_workload, WorkloadKind};
@@ -436,6 +438,155 @@ pub async fn run_chunked_prefill_study(trials: usize) {
                 cp99.ci95_half,
                 ctok.mean,
                 ctok.ci95_half
+            );
+        }
+    }
+}
+
+/// Runs the 5-strategy 10-trial comparison for EXP-06 across shared-prefix, agent DAG,
+/// mixed prefill/decode, and concurrent burst workloads with 95% confidence intervals.
+pub async fn run_strategy_comparison(trials: usize) {
+    let trials = trials.max(2);
+    let strategies: [(&str, fn() -> SchedulerConfig); 5] = [
+        ("fifo", || SchedulerConfig {
+            max_prefill_tokens_per_step: 512,
+            chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+            enable_radix_cache: false,
+            enable_predictive_retention: false,
+            enable_agent_critical_path: false,
+            coalesce: CoalesceConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        ("radix_cache", || SchedulerConfig {
+            max_prefill_tokens_per_step: 512,
+            chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+            enable_radix_cache: true,
+            enable_predictive_retention: true,
+            enable_agent_critical_path: false,
+            coalesce: CoalesceConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        ("critical_path", || SchedulerConfig {
+            max_prefill_tokens_per_step: 512,
+            chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+            enable_radix_cache: true,
+            enable_predictive_retention: true,
+            enable_agent_critical_path: true,
+            coalesce: CoalesceConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        ("in_flight_coalescing", || SchedulerConfig {
+            max_prefill_tokens_per_step: 512,
+            chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+            enable_radix_cache: true,
+            enable_predictive_retention: true,
+            enable_agent_critical_path: false,
+            coalesce: CoalesceConfig {
+                enabled: true,
+                promote_leader_by_fanout: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        ("adaptive_cp_coalescing", || SchedulerConfig {
+            max_prefill_tokens_per_step: 512,
+            chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+            enable_radix_cache: true,
+            enable_predictive_retention: true,
+            enable_agent_critical_path: true,
+            coalesce: CoalesceConfig {
+                enabled: true,
+                promote_leader_by_fanout: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+    ];
+
+    let workloads = [
+        WorkloadKind::HighPrefixSharing,
+        WorkloadKind::ParallelSubagents,
+        WorkloadKind::CodingAgentDiscovery,
+        WorkloadKind::MixedPrefillDecode,
+        WorkloadKind::Concurrent(64),
+    ];
+
+    println!("| Workload | Strategy | Trials | Redundant Prefill Toks (95% CI) | Prefix Hit % (95% CI) | Token Hit % (95% CI) | TTFT P50 us (95% CI) | TTFT P99 us (95% CI) | TPOT P99 us (95% CI) | GPU Util % (95% CI) | Jain Fairness (95% CI) | Wall ms (95% CI) |");
+    println!("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+
+    for w in workloads {
+        for (name, mk_cfg) in strategies {
+            let mut red = Vec::with_capacity(trials);
+            let mut phit = Vec::with_capacity(trials);
+            let mut thit = Vec::with_capacity(trials);
+            let mut ttft50 = Vec::with_capacity(trials);
+            let mut ttft99 = Vec::with_capacity(trials);
+            let mut tpot99 = Vec::with_capacity(trials);
+            let mut gpu = Vec::with_capacity(trials);
+            let mut fair = Vec::with_capacity(trials);
+            let mut wall = Vec::with_capacity(trials);
+
+            for _ in 0..trials {
+                let r = run_in_process_workload(
+                    w,
+                    mk_cfg(),
+                    8192,
+                    SimulationTimingMode::ScaledLatency(50),
+                )
+                .await;
+                red.push(r.redundant_prefill_tokens as f64);
+                phit.push(r.prefix_hit_rate * 100.0);
+                thit.push(r.token_cache_hit_rate * 100.0);
+                ttft50.push(r.ttft_p50_us as f64);
+                ttft99.push(r.ttft_p99_us as f64);
+                tpot99.push(r.tpot_p99_us as f64);
+                gpu.push(r.gpu_utilization * 100.0);
+                fair.push(r.jains_fairness);
+                wall.push(r.wall_time_ms);
+            }
+
+            let cr = compute_ci95(&red);
+            let cph = compute_ci95(&phit);
+            let cth = compute_ci95(&thit);
+            let ct50 = compute_ci95(&ttft50);
+            let ct99 = compute_ci95(&ttft99);
+            let cp99 = compute_ci95(&tpot99);
+            let cg = compute_ci95(&gpu);
+            let cf = compute_ci95(&fair);
+            let cw = compute_ci95(&wall);
+
+            println!(
+                "| {} | {} | {} | {:.0} ± {:.0} | {:.1} ± {:.1} | {:.1} ± {:.1} | {:.0} ± {:.0} | {:.0} ± {:.0} | {:.0} ± {:.0} | {:.1} ± {:.1} | {:.3} ± {:.3} | {:.2} ± {:.2} |",
+                w.label(),
+                name,
+                trials,
+                cr.mean,
+                cr.ci95_half,
+                cph.mean,
+                cph.ci95_half,
+                cth.mean,
+                cth.ci95_half,
+                ct50.mean,
+                ct50.ci95_half,
+                ct99.mean,
+                ct99.ci95_half,
+                cp99.mean,
+                cp99.ci95_half,
+                cg.mean,
+                cg.ci95_half,
+                cf.mean,
+                cf.ci95_half,
+                cw.mean,
+                cw.ci95_half,
             );
         }
     }

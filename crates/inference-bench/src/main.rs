@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use inference_bench::ablation::run_ablation_suite;
 use inference_bench::runner::{
     run_candle_validation, run_chunked_prefill_study, run_http_benchmark, run_in_process_workload,
+    run_strategy_comparison,
 };
 use inference_bench::workload::WorkloadKind;
 use inference_executor::SimulationTimingMode;
@@ -47,6 +48,11 @@ enum Command {
     },
     /// Run 10-trial chunked prefill policy comparison with 95% CIs (EXP-07)
     ChunkedStudy {
+        #[arg(long, default_value_t = 10)]
+        trials: usize,
+    },
+    /// Run 5-strategy 10-trial coalescing & critical-path evaluation with 95% CIs (EXP-06)
+    CompareStrategies {
         #[arg(long, default_value_t = 10)]
         trials: usize,
     },
@@ -147,6 +153,9 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::ChunkedStudy { trials } => {
             run_chunked_prefill_study(trials).await;
+        }
+        Command::CompareStrategies { trials } => {
+            run_strategy_comparison(trials).await;
         }
     }
     Ok(())

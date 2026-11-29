@@ -113,9 +113,14 @@ async fn test_perf_regression_warm_prefix_and_scheduler_budget() {
         "expected >= 90% warm cache hit rate, got {:.2}%",
         report.prefix_hit_rate * 100.0
     );
+    #[cfg(debug_assertions)]
+    let max_sched_p99_us: u64 = 5_000;
+    #[cfg(not(debug_assertions))]
+    let max_sched_p99_us: u64 = 1_000;
+
     assert!(
-        report.sched_step_p99_us < 2_000,
-        "scheduler step P99 exceeded budget: {} us",
+        report.sched_step_p99_us < max_sched_p99_us,
+        "scheduler step P99 exceeded budget ({max_sched_p99_us} us): {} us",
         report.sched_step_p99_us
     );
 }

@@ -35,7 +35,7 @@ pub struct CoalesceConfig {
 impl Default for CoalesceConfig {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             min_shared_tokens: 128,
             max_wait_steps: 16,
             benefit_ratio: 0.75,
