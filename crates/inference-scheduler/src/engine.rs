@@ -356,12 +356,60 @@ fn _check_error_type(_: RequestError) {}
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
     use super::*;
     use inference_agent::AgentMetadata;
-    use inference_executor::{GpuProfile, ModelPreset, SimulatedGpuExecutor, SimulationTimingMode};
+    use inference_executor::{
+        BackendInfo, ExecutionBatch, ExecutorError, GpuProfile, ModelExecutor, ModelPreset,
+        SimulatedGpuExecutor, SimulationTimingMode, StepOutput,
+    };
     use inference_memory::BlockConfig;
 
     use crate::request::{SamplingParams, TokenEvent};
+
+    struct DelayedFirstPrefillExecutor {
+        inner: SimulatedGpuExecutor,
+        delayed: AtomicBool,
+        delay: Duration,
+    }
+
+    impl DelayedFirstPrefillExecutor {
+        fn new(inner: SimulatedGpuExecutor, delay: Duration) -> Self {
+            Self {
+                inner,
+                delayed: AtomicBool::new(false),
+                delay,
+            }
+        }
+    }
+
+    impl ModelExecutor for DelayedFirstPrefillExecutor {
+        fn execute_step(&self, batch: &ExecutionBatch) -> Result<StepOutput, ExecutorError> {
+            let has_prefill = batch.prefill_tokens() > 0;
+            if has_prefill && !self.delayed.swap(true, Ordering::SeqCst) {
+                std::thread::sleep(self.delay);
+            }
+            self.inner.execute_step(batch)
+        }
+
+        fn backend_info(&self) -> BackendInfo {
+            self.inner.backend_info()
+        }
+
+        fn kv_capacity_blocks(&self) -> usize {
+            self.inner.kv_capacity_blocks()
+        }
+
+        fn supports_external_paged_kv(&self) -> bool {
+            self.inner.supports_external_paged_kv()
+        }
+
+        fn release_sequence(&self, seq_id: u64) {
+            self.inner.release_sequence(seq_id);
+        }
+    }
 
     #[tokio::test]
     async fn engine_executes_agent_dag_and_standard_requests() {
@@ -451,14 +499,18 @@ mod tests {
             ..Default::default()
         };
         let pool = BlockPool::new(BlockConfig::qwen3_0_6b(2048, 16), 0.92);
-        // CalibratedLatency injects realistic async GPU worker delay so overlap draining runs concurrently.
-        let exec: Arc<dyn ModelExecutor> = Arc::new(SimulatedGpuExecutor::new(
-            ModelPreset::Qwen3_0_6B,
-            GpuProfile::H100_80GB,
-            SimulationTimingMode::CalibratedLatency,
-            2048,
-            16,
-            true,
+        // Hold the first prefill GPU execution open briefly so overlap followers deterministically
+        // observe SharedPrefixState::Computing even under `--release` builds.
+        let exec: Arc<dyn ModelExecutor> = Arc::new(DelayedFirstPrefillExecutor::new(
+            SimulatedGpuExecutor::new(
+                ModelPreset::Qwen3_0_6B,
+                GpuProfile::H100_80GB,
+                SimulationTimingMode::CalibratedLatency,
+                2048,
+                16,
+                true,
+            ),
+            Duration::from_millis(40),
         ));
         let metrics = Arc::new(MetricsRegistry::default());
         let engine = InferenceEngine::start(cfg, pool, exec, Arc::clone(&metrics));
