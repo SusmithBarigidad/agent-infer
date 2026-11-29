@@ -73,6 +73,7 @@ pub struct ContinuousBatchScheduler {
     running: Vec<SequenceState>,
     id_to_seq_id: FxHashMap<String, u64>,
     supports_external_paged_kv: bool,
+    scratch_output_map: FxHashMap<u64, Option<u32>>,
 }
 
 impl ContinuousBatchScheduler {
@@ -97,6 +98,7 @@ impl ContinuousBatchScheduler {
             running: Vec::new(),
             id_to_seq_id: FxHashMap::default(),
             supports_external_paged_kv,
+            scratch_output_map: FxHashMap::default(),
         }
     }
 
@@ -546,19 +548,27 @@ impl ContinuousBatchScheduler {
             .gpu_active_us_total
             .fetch_add(output.step_exec_us, Ordering::Relaxed);
 
-        let mut output_map: FxHashMap<u64, Option<u32>> =
-            FxHashMap::with_capacity_and_hasher(output.seq_outputs.len(), Default::default());
+        self.scratch_output_map.clear();
         for s_out in output.seq_outputs {
-            output_map.insert(s_out.seq_id, s_out.sampled_token);
+            self.scratch_output_map
+                .insert(s_out.seq_id, s_out.sampled_token);
         }
 
         let mut finished_seq_ids = Vec::new();
         let mut completed_req_ids = Vec::new();
         let mut idx = 0usize;
+        let mut batch_cursor = 0usize;
 
         while idx < self.running.len() {
             let seq_id = self.running[idx].seq_id;
-            let Some(scheduled_input) = prepared.batch.sequences.iter().find(|s| s.seq_id == seq_id) else {
+            // `prepared.batch.sequences` is emitted in `running` order followed by newly admitted;
+            // advance cursor in O(1) amortized instead of O(N^2) linear scan.
+            while batch_cursor < prepared.batch.sequences.len()
+                && prepared.batch.sequences[batch_cursor].seq_id != seq_id
+            {
+                batch_cursor += 1;
+            }
+            let Some(scheduled_input) = prepared.batch.sequences.get(batch_cursor) else {
                 idx += 1;
                 continue;
             };
@@ -566,7 +576,11 @@ impl ContinuousBatchScheduler {
             self.running[idx].computed_tokens =
                 scheduled_input.position_offset + scheduled_input.token_ids.len();
 
-            let sampled = output_map.get(&seq_id).copied().flatten();
+            let sampled = self
+                .scratch_output_map
+                .get(&seq_id)
+                .copied()
+                .flatten();
             if let Some(tok) = sampled {
                 let now = Instant::now();
                 let s = &mut self.running[idx];
