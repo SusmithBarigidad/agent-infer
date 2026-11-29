@@ -270,7 +270,8 @@ fn run_engine_loop(
             if batch_tx.send(prepared.batch.clone()).is_err() {
                 break;
             }
-            // Overlap window: drain incoming requests while GPU worker executes `prepared.batch`.
+            // Overlap window: drain incoming requests while GPU worker executes `prepared.batch`,
+            // then wait briefly on `result_rx` without spinning CPU at 100%.
             loop {
                 drain_queue(&queue, scheduler);
                 match result_rx.try_recv() {
@@ -285,7 +286,22 @@ fn run_engine_loop(
                         break;
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => {
-                        std::thread::yield_now();
+                        if queue.is_empty() {
+                            match result_rx.recv_timeout(Duration::from_micros(50)) {
+                                Ok(res) => {
+                                    if let Ok(output) = res {
+                                        let finished = scheduler.commit_step(&prepared, output);
+                                        for seq_id in finished {
+                                            executor.release_sequence(seq_id);
+                                        }
+                                        sync_session_snapshots(scheduler, &dag_lookup);
+                                    }
+                                    break;
+                                }
+                                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                            }
+                        }
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
                 }

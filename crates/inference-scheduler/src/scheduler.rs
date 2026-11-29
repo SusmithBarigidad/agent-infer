@@ -391,10 +391,25 @@ impl ContinuousBatchScheduler {
         }
 
         // 4. Admit waiting_ready sequences with RadixCache prefix matching.
+        // If pool is above high watermark due to retained radix leaves, evict unpinned leaves first
+        // so waiting sequences never deadlock behind stale cached KV blocks.
+        if !self.waiting_ready.is_empty() && self.pool.is_high_watermark() {
+            let target_used =
+                ((self.pool.total_blocks() as f64) * self.cfg.kv_high_watermark) as usize;
+            let excess = self.pool.used_blocks().saturating_sub(target_used) + 1;
+            if let Ok(evicted) = self.radix.evict_blocks(excess, &mut self.pool) {
+                if evicted > 0 {
+                    self.metrics
+                        .kv_evictions_total
+                        .fetch_add(evicted as u64, Ordering::Relaxed);
+                }
+            }
+        }
+
         while !self.waiting_ready.is_empty()
             && batch_seqs.len() < max_batch
             && token_budget > 0
-            && !self.pool.is_high_watermark()
+            && (self.running.is_empty() || !self.pool.is_high_watermark())
         {
             let mut candidate = self.waiting_ready.pop_front().expect("non-empty");
             let prompt_len = candidate.req.prompt_tokens.len();

@@ -33,7 +33,7 @@ impl Default for SchedulerConfig {
             enable_radix_cache: true,
             enable_predictive_retention: true,
             enable_agent_critical_path: true,
-            enable_overlap_scheduling: false,
+            enable_overlap_scheduling: true,
             use_lockfree_queue: false,
             kv_high_watermark: 0.92,
             max_waiting_requests: 1024,
