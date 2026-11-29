@@ -111,7 +111,72 @@ Command: `cargo run --release --features metal -p inference-bench -- metal-valid
 
 ---
 
-## 7. Pending NVIDIA GPU Validation (Qwen3-8B vs. vLLM, SGLang, `mistral.rs`)
+## 7. Follow-Up Research Benchmarks (Clearly Separated: Simulated vs. CPU Parity vs. Real Pretrained Qwen3)
+
+Detailed per-experiment logs live in [experiments/](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md) and design context in [LITERATURE_REVIEW.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/LITERATURE_REVIEW.md).
+
+### 7A. Simulated GPU Evaluation: In-Flight Prefix Coalescing (`EXP-06`, 10 Trials ± 95% CI, `ScaledLatency(50)`)
+
+> **Scope**: Simulated roofline GPU timing (`H100_80GB`, `kv_blocks=8192`, `max_prefill_tokens_per_step=512`, `ChunkedPrefillPolicy::Adaptive`, 10 trials, Student-$t$ `df=9`). Does **not** measure real NVIDIA hardware.
+
+Command: `cargo run --release -p inference-bench -- compare-strategies --trials 10`
+
+| Workload | Strategy | Redundant Toks | Prefix Hit % | TTFT P50 us (95% CI) | TTFT P99 us (95% CI) | TPOT P99 us (95% CI) | Jain Fairness | Wall ms (95% CI) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `high_prefix_sharing` | `fifo` | 63488 ± 0 | 0.0 ± 0.0 | 30359 ± 409 | 58674 ± 544 | 461 ± 4 | 0.838 ± 0.002 | 61.46 ± 0.53 |
+| `high_prefix_sharing` | `radix_cache` | 2048 ± 0 | 93.8 ± 0.0 | 4115 ± 90 | 5196 ± 91 | 360 ± 8 | 0.996 ± 0.000 | 9.63 ± 0.15 |
+| `high_prefix_sharing` | `critical_path` | 2048 ± 0 | 93.8 ± 0.0 | 4086 ± 91 | 5204 ± 141 | 365 ± 8 | 0.996 ± 0.000 | 9.71 ± 0.13 |
+| `high_prefix_sharing` | `in_flight_coalescing` | **0 ± 0** | **96.9 ± 0.0** | **2943 ± 106** | **3639 ± 112** | **340 ± 4** | **0.998 ± 0.000** | **8.27 ± 0.14** |
+| `high_prefix_sharing` | `adaptive_cp_coalescing` | **0 ± 0** | **96.9 ± 0.0** | 3015 ± 68 | 3717 ± 69 | **340 ± 7** | **0.998 ± 0.000** | 8.34 ± 0.11 |
+| `parallel_subagents` | `fifo` | 31744 ± 0 | 0.0 ± 0.0 | 15536 ± 1722 | 29225 ± 2140 | 443 ± 76 | 0.887 ± 0.007 | 32.18 ± 2.12 |
+| `parallel_subagents` | `radix_cache` | 1024 ± 0 | 93.8 ± 0.0 | 3331 ± 105 | 4328 ± 95 | 320 ± 4 | 0.995 ± 0.000 | 8.17 ± 0.09 |
+| `parallel_subagents` | `critical_path` | 1024 ± 0 | 93.8 ± 0.0 | 3334 ± 76 | 4414 ± 72 | 326 ± 4 | 0.995 ± 0.000 | 8.22 ± 0.07 |
+| `parallel_subagents` | `in_flight_coalescing` | **0 ± 0** | **96.9 ± 0.0** | **2499 ± 63** | **3479 ± 76** | **298 ± 4** | **0.995 ± 0.000** | **7.32 ± 0.05** |
+| `parallel_subagents` | `adaptive_cp_coalescing` | **0 ± 0** | **96.9 ± 0.0** | 2545 ± 67 | 3514 ± 88 | 299 ± 7 | **0.995 ± 0.000** | 7.37 ± 0.10 |
+| `coding_agent_discovery` | `radix_cache` | 1024 ± 0 | 95.0 ± 0.0 | 6471 ± 95 | 17423 ± 147 | **335 ± 11** | 0.897 ± 0.003 | 21.62 ± 0.14 |
+| `coding_agent_discovery` | `critical_path` | 1024 ± 0 | 95.0 ± 0.0 | 6498 ± 94 | **16916 ± 107** | 339 ± 9 | **0.903 ± 0.002** | **21.03 ± 0.15** |
+| `coding_agent_discovery` | `adaptive_cp_coalescing` | **0 ± 0** | **97.5 ± 0.0** | 6828 ± 459 | 17594 ± 632 | 374 ± 14 | 0.900 ± 0.008 | 21.95 ± 0.93 |
+| `concurrent_c64` | `radix_cache` | 256 ± 0 | 96.9 ± 0.0 | 2266 ± 55 | 3562 ± 34 | **312 ± 2** | 0.991 ± 0.000 | 7.33 ± 0.04 |
+| `concurrent_c64` | `adaptive_cp_coalescing` | **0 ± 0** | **98.4 ± 0.0** | **1854 ± 47** | **3502 ± 63** | 316 ± 5 | **0.991 ± 0.000** | **7.26 ± 0.05** |
+
+Under default `in-process --overlap` (`ZeroDelay`), `high_prefix_sharing` and `parallel_subagents` prefix hit rates jumped from **`0.0% -> 96.9%`**, and `coding_agent_discovery` reached **`97.5%`** (full table in [EXP-06](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md)).
+
+### 7B. Simulated GPU Evaluation: Adaptive Chunked Prefill (`EXP-07`, 10 Trials ± 95% CI, `ScaledLatency(50)`)
+
+| Workload | Policy | Wall ms (95% CI) | TTFT P50 us (95% CI) | TTFT P99 us (95% CI) | TPOT P99 us (95% CI) | Tok/s (95% CI) |
+|---|---|---:|---:|---:|---:|---:|
+| `mixed_prefill_decode` | `fixed_equal_split` | 23.84 ± 0.31 | 11468 ± 262 | 13309 ± 278 | **275 ± 5** | 24172 ± 315 |
+| `mixed_prefill_decode` | `adaptive` | **23.81 ± 0.26** | **7813 ± 96** (-31.9%) | 13401 ± 240 | 431 ± 12 | **24198 ± 261** |
+| `concurrent_c64` | `fixed_equal_split` | 8.74 ± 0.14 | 3442 ± 144 | 4820 ± 110 | **317 ± 6** | 117263 ± 1874 |
+| `concurrent_c64` | `adaptive` | **7.56 ± 0.13** | **2267 ± 99** (-34.1%) | **3645 ± 105** (-24.4%) | 326 ± 9 | **135566 ± 2364** |
+
+### 7C. Corrected CPU Control-Plane Parity (`EXP-08`, Matched Percentiles across 10 Trials ± 95% CI)
+
+Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_step_c{1..256}` with Radix match + `BlockPool` alloc + decode continuation, and `sse_json_chunk`) across 10 trials on Apple M3 Pro (`python3 scripts/profile_python_vs_rust.py --parity --trials 10` vs `cargo run --release -p inference-bench -- parity-bench --trials 10`). See [EXP-08](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-08_python_vs_rust_parity.md) for all percentiles.
+
+| Operation | Python 3.15 P50 us | Python 3.15 P99 us | Rust P50 us | Rust P99 us | P50 Speedup | P99 Speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| `radix_match_2k_64b` | 48.28 ± 0.95 | 63.41 ± 2.26 | **2.55 ± 0.22** | **3.20 ± 0.78** | **18.9x** | **19.8x** |
+| `full_sched_step_c1` | 10.20 ± 0.13 | 14.18 ± 0.99 | **1.24 ± 0.13** | **1.75 ± 0.54** | **8.2x** | **8.1x** |
+| `full_sched_step_c8` | 12.40 ± 0.18 | 18.55 ± 1.02 | **1.43 ± 0.09** | **1.89 ± 0.20** | **8.7x** | **9.8x** |
+| `full_sched_step_c32` | 20.79 ± 0.40 | 28.40 ± 0.90 | **1.91 ± 0.01** | **2.68 ± 0.11** | **10.9x** | **10.6x** |
+| `full_sched_step_c64` | 31.95 ± 0.57 | 41.88 ± 0.90 | **2.63 ± 0.01** | **3.51 ± 0.19** | **12.1x** | **11.9x** |
+| `full_sched_step_c128` | 54.57 ± 1.01 | 69.72 ± 1.56 | **4.56 ± 0.11** | **7.64 ± 2.36** | **12.0x** | **9.1x** |
+| `full_sched_step_c256` | 99.14 ± 1.63 | 127.97 ± 5.53 | **8.43 ± 0.18** | **11.58 ± 0.81** | **11.8x** | **11.1x** |
+| `sse_json_chunk` | 1.67 ± 0.05 | 2.12 ± 0.23 | **0.04 ± 0.00** | **0.08 ± 0.00** | **41.8x** | **26.5x** |
+
+### 7D. Actual Pretrained `Qwen/Qwen3-0.6B` Model Inference (`EXP-09`, CPU & Apple Metal, 3 Trials ± 95% CI)
+
+> **Real Neural Inference**: Executed with downloaded HuggingFace `Qwen/Qwen3-0.6B` safetensors weights (`28` layers, `151,936` vocab) and `HfTokenizer` across 3 greedy prompts (verifiably **70/70 (100.0%)** identical generated tokens between CPU `F32` and Metal `F16`; prefill logit `max_abs_diff = 0.05589`; see [EXP-09](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-09_qwen3_pretrained_validation.md) for verbatim transcripts).
+
+| Backend | Dtype | Load ms | Prefill tok/s (95% CI) | Decode tok/s (95% CI) | Mean TTFT ms (95% CI) | Mean TPOT ms (95% CI) |
+|---|---|---:|---:|---:|---:|---:|
+| CPU (`arm64`) | `F32` | 275.0 | 171.85 ± 1.92 | 20.60 ± 0.06 | 176.52 ± 1.97 | 48.59 ± 0.27 |
+| Apple Metal (`M3 Pro`) | `F16` | 1840.4 | **1096.33 ± 19.91** (**6.38x**) | **80.12 ± 1.03** (**3.89x**) | **27.67 ± 0.50** | **12.44 ± 0.16** |
+
+---
+
+## 8. Pending NVIDIA GPU Validation (Qwen3-8B vs. vLLM, SGLang, `mistral.rs`)
 
 Because this development machine lacks an NVIDIA GPU, direct apples-to-apples GPU comparisons for Qwen3-8B against vLLM, SGLang, and `mistral.rs` could not be measured locally. Reproducible GCP provisioning and comparison scripts are provided in:
 - [deploy/gcp/provision_gpu_vm.sh](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/provision_gpu_vm.sh)

@@ -16,6 +16,10 @@
 | **03** | `82492e9` | `inference-scheduler` | Enable `enable_overlap_scheduling = true` by default with `recv_timeout(50 µs)` avoiding busy-spin + fix tight-KV watermark eviction deadlock | `overlap_scheduling` (C=64, ScaledLatency): `20.21 ms` -> **`17.79 ms`** (**-12.0% wall**, **+13.6% tok/s**, **-13.5% TTFT P99**) | **KEEP** |
 | **04** | `0554f3a` | `inference-scheduler` | Insert completed prompt prefixes into `RadixCache` immediately after final prefill chunk + fix `running` index shift on preemption | `concurrent_c256` TTFT P99: `1042 -> 828 µs` (**-20.5%** vs Exp 02b, **-25.5%** vs baseline), PrefixHit `50.8% -> 87.5%`; `overlap_scheduling` wall: `17.79 -> 12.28 ms`; `predictive_retention_tight_kv` TTFT P50 `943 -> 819 µs` (**-13.1%**) | **KEEP** |
 | **05** | `59e9487` | `inference-server` | Replace `serde_json::to_string` struct reflection in `format_chat_sse_chunk` with preallocated `String` + fast-path JSON escaping | `sse_framing/format_chat_sse_chunk`: `208.17 ns` -> **`57.51 ns`** (**-71.9%**, 3.62x faster, p=0.00) | **KEEP** |
+| **06** | `1d01210` | `inference-scheduler` | In-flight prefix coalescing (`InFlightPrefixTracker`) with block-aligned leader attachment, mid-prefill radix checkpointing, deadline/starvation bypass, and leader failover | `high_prefix_sharing` / `parallel_subagents` PrefixHit: `0.0% -> 96.9%` (ZeroDelay); 10-trial ScaledLatency redundant prefill `2048 -> 0`, TTFT P50 `-28.5%` / `-25.0%`, Wall `-14.1%` / `-10.4%` vs `radix_cache` | **KEEP** |
+| **07** | `e8f93a5` | `inference-scheduler` | Root-caused chunked-prefill TTFT regression (`budget / eligible_count` convoy); implemented decode-first sequential `ChunkedPrefillPolicy::Adaptive` | 10-trial ScaledLatency TTFT P50 vs `fixed_equal_split`: **-31.9%** (`mixed_prefill_decode`), **-43.1%** (`long_context_4096`), **-34.1%** (`concurrent_c64`) | **KEEP** |
+| **08** | `ff7216c` | `inference-bench` | Fixed Python-vs-Rust CPU control-plane benchmark parity (matched full-step operations, matched P50/P95/P99/Mean across 10 trials ± 95% CI) | Rust P50 speedup: **8.2x–12.1x** on `full_sched_step_c1..c256` (**8.1x–11.9x** P99), **18.9x** on `radix_match_2k_64b`, **41.8x** on `sse_json_chunk` | **KEEP** |
+| **09** | `973b428` | `inference-executor` | Downloaded & validated real HuggingFace `Qwen/Qwen3-0.6B` safetensors weights + `HfTokenizer` across 3 greedy prompts on CPU `F32` and Apple Metal `F16` | **70/70 (100.0%)** CPU vs Metal token match; Metal `1096.33 ± 19.91 tok/s` prefill (**6.38x** vs CPU `171.85`), `80.12 ± 1.03 tok/s` decode (**3.89x** vs CPU `20.60`) | **KEEP** |
 
 ---
 
@@ -43,3 +47,11 @@
 
 ### Exp 05: Direct Preallocated SSE Chunk Framing (`59e9487`)
 - **Measured Gain**: Bypassing `serde_json::to_string` struct serialization on the per-token SSE streaming path cut `format_chat_sse_chunk` latency from `208.17 ns` to `57.51 ns` (**3.62x faster**, `-71.9%`).
+
+### Dedicated Research Experiment Reports (`EXP-06` .. `EXP-09`)
+Each optimization and validation study has a standalone log with exact configurations, confidence intervals, and caveats:
+- [EXP-06: In-Flight Prefix Coalescing & 5-Strategy Evaluation](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md)
+- [EXP-07: Chunked Prefill Root-Cause Investigation & Adaptive Chunking](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-07_adaptive_chunked_prefill.md)
+- [EXP-08: Corrected Apples-to-Apples Python vs Rust Control-Plane Parity](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-08_python_vs_rust_parity.md)
+- [EXP-09: Pretrained Qwen/Qwen3-0.6B Validation on CPU & Apple Metal](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-09_qwen3_pretrained_validation.md)
+- Literature synthesis prior to novelty claims: [LITERATURE_REVIEW.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/LITERATURE_REVIEW.md)

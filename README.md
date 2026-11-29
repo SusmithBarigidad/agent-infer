@@ -59,24 +59,24 @@ cargo run --release --features metal -p inference-server -- \
 
 ---
 
-## Benchmark Highlights (Apple M3 Pro, Commit `59e9487`)
+## Benchmark Highlights (Apple M3 Pro)
 
-> **Note**: Local benchmarks measure CPU control-plane execution, calibrated H100 roofline simulation, and Apple Metal `tiny-test` Candle execution. **They do not substitute for NVIDIA CUDA hardware validation** (see [deploy/gcp/README.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/README.md)).
+> **Note**: Simulated GPU roofline benchmarks (`EXP-06`, `EXP-07`), CPU control-plane parity (`EXP-08`), and actual `Qwen/Qwen3-0.6B` neural inference (`EXP-09`) are reported separately and **do not** substitute for NVIDIA CUDA comparisons against vLLM or SGLang (see [deploy/gcp/README.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/README.md)).
 
-- **Radix 2K Prefix Lookup (64 branches)**: `1.80 µs` (Rust Arena) vs `72.83 µs` (Python 3.15) — **40.5x faster**.
-- **SSE Token Framing**: `57.51 ns` (direct preallocated JSON) vs `208.17 ns` (`serde_json`) — **3.62x faster**.
-- **Overlapped Scheduling (C=64, ScaledLatency)**: `-10.4%` wall-time (`13.65 -> 12.23 ms`), `+11.6%` throughput (`75.0k -> 83.7k tok/s`), `-13.2%` TTFT P99.
-- **Coding-Agent Discovery Prefix Reuse**: `90.0%` prefix hit rate (`93.4%` under tight 320-block KV budget).
-- **Apple Metal Correctness**: `cpu_vs_metal_max_diff = 3.58e-7`, incremental KV vs full prefill `0.00e0`.
+- **In-Flight Prefix Coalescing (`EXP-06`, 10 Trials)**: Eliminates 100% of redundant shared-prefix prefill (`2048 -> 0` tokens on `high_prefix_sharing`, `0.0% -> 96.9%` prefix hit rate), cutting simulated TTFT P50/P99 by **28.5% / 30.0%** and wall-time by **14.1%** vs `radix_cache`.
+- **Adaptive Chunked Prefill (`EXP-07`, 10 Trials)**: Eliminates equal-split processor-sharing convoys, cutting simulated TTFT P50 by **-31.9%** (`mixed_prefill_decode`) and **-34.1%** (`concurrent_c64`) while raising throughput **+15.6%**.
+- **Apples-to-Apples Python vs. Rust Control-Plane Parity (`EXP-08`, 10 Trials)**: Full `ContinuousBatchScheduler::prepare_step()` is **8.2x–12.1x faster** at P50 (**8.1x–11.9x** at P99) across `C=1..256`; `RadixCache` 2K prefix lookup is **18.9x faster**; SSE JSON framing is **41.8x faster**.
+- **Pretrained `Qwen/Qwen3-0.6B` Validation (`EXP-09`, 3 Trials)**: Real HuggingFace safetensors execution achieves **70/70 (100.0%)** CPU `F32` vs Apple Metal `F16` greedy token agreement (`max_abs_diff = 0.05589`), with Metal delivering **`1096.33 ± 19.91 tok/s` prefill (6.38x CPU)** and **`80.12 ± 1.03 tok/s` decode (3.89x CPU)**.
 
 ---
 
 ## Documentation Index
 
+- [LITERATURE_REVIEW.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/LITERATURE_REVIEW.md) — Prior systems comparison (`SGLang`, `vLLM V1`, `Sarathi-Serve`, `Hydragen`, `Parrot`, `Autellix`, `Continuum`, `KVShare`)
 - [ARCHITECTURE.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/ARCHITECTURE.md) & [docs/diagrams.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/docs/diagrams.md)
 - [BOTTLENECK_ANALYSIS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BOTTLENECK_ANALYSIS.md)
 - [BENCHMARK_RESULTS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BENCHMARK_RESULTS.md)
-- [EXPERIMENT_LOG.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/EXPERIMENT_LOG.md)
+- [EXPERIMENT_LOG.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/EXPERIMENT_LOG.md) & [experiments/](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md)
 - [RESEARCH_HYPOTHESES.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/RESEARCH_HYPOTHESES.md)
 - [ROADMAP.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/ROADMAP.md)
 - [deploy/gcp/README.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/README.md)
