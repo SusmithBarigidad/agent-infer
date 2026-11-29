@@ -255,13 +255,13 @@ pub mod ops {
         }
     }
 
-    fn tensor_ptr<'a>(
-        t: &'a Tensor,
+    fn storage_ptr<'a>(
+        storage: &'a Storage,
+        layout: &candle_core::Layout,
+        dtype: DType,
         stream: &'a CudaStream,
-    ) -> Result<(*mut c_void, parking_lot::RwLockReadGuard<'a, Storage>, SyncOnDrop<'a>), ExecutorError>
-    {
-        let (storage, layout) = t.storage_and_layout();
-        let cs = match &*storage {
+    ) -> Result<(*mut c_void, SyncOnDrop<'a>), ExecutorError> {
+        let cs = match storage {
             Storage::Cuda(cs) => cs,
             _ => {
                 return Err(ExecutorError::Backend(
@@ -269,7 +269,7 @@ pub mod ops {
                 ))
             }
         };
-        let off_bytes = layout.start_offset() * t.dtype().size_in_bytes();
+        let off_bytes = layout.start_offset() * dtype.size_in_bytes();
         let (base_u64, guard) = match &cs.slice {
             CudaStorageSlice::BF16(s) => s.device_ptr(stream),
             CudaStorageSlice::F32(s) => s.device_ptr(stream),
@@ -284,8 +284,7 @@ pub mod ops {
             }
         };
         let ptr = (base_u64 + off_bytes as u64) as usize as *mut c_void;
-        drop(layout);
-        Ok((ptr, storage, guard))
+        Ok((ptr, guard))
     }
 
     fn with_raw_stream(device: &Device) -> Result<(Arc<CudaStream>, *mut c_void), ExecutorError> {
@@ -301,8 +300,10 @@ pub mod ops {
         inter_dim: usize,
     ) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(gate_up.device())?;
-        let (gu_ptr, _s1, _g1) = tensor_ptr(gate_up, &stream)?;
-        let (out_ptr, _s2, _g2) = tensor_ptr(out, &stream)?;
+        let (s1, l1) = gate_up.storage_and_layout();
+        let (s2, l2) = out.storage_and_layout();
+        let (gu_ptr, _g1) = storage_ptr(&s1, l1, gate_up.dtype(), &stream)?;
+        let (out_ptr, _g2) = storage_ptr(&s2, l2, out.dtype(), &stream)?;
         let rc = match gate_up.dtype() {
             DType::BF16 => unsafe {
                 ffi::agent_infer_silu_and_mul_bf16(
@@ -351,15 +352,24 @@ pub mod ops {
         v_row_stride: usize,
     ) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(q.device())?;
-        let (q_ptr, _sq, _gq) = tensor_ptr(q, &stream)?;
-        let (k_ptr, _sk, _gk) = tensor_ptr(k, &stream)?;
-        let (v_ptr, _sv, _gv) = tensor_ptr(v, &stream)?;
-        let (cos_ptr, _sc, _gc) = tensor_ptr(cos_table, &stream)?;
-        let (sin_ptr, _ss, _gs) = tensor_ptr(sin_table, &stream)?;
-        let (pos_ptr, _sp, _gp) = tensor_ptr(positions, &stream)?;
-        let (slot_ptr, _ssl, _gsl) = tensor_ptr(slot_mapping, &stream)?;
-        let (kp_ptr, _skp, _gkp) = tensor_ptr(k_pool, &stream)?;
-        let (vp_ptr, _svp, _gvp) = tensor_ptr(v_pool, &stream)?;
+        let (sq, lq) = q.storage_and_layout();
+        let (sk, lk) = k.storage_and_layout();
+        let (sv, lv) = v.storage_and_layout();
+        let (sc, lc) = cos_table.storage_and_layout();
+        let (ss, ls) = sin_table.storage_and_layout();
+        let (sp, lp) = positions.storage_and_layout();
+        let (ssl, lsl) = slot_mapping.storage_and_layout();
+        let (skp, lkp) = k_pool.storage_and_layout();
+        let (svp, lvp) = v_pool.storage_and_layout();
+        let (q_ptr, _gq) = storage_ptr(&sq, lq, q.dtype(), &stream)?;
+        let (k_ptr, _gk) = storage_ptr(&sk, lk, k.dtype(), &stream)?;
+        let (v_ptr, _gv) = storage_ptr(&sv, lv, v.dtype(), &stream)?;
+        let (cos_ptr, _gc) = storage_ptr(&sc, lc, cos_table.dtype(), &stream)?;
+        let (sin_ptr, _gs) = storage_ptr(&ss, ls, sin_table.dtype(), &stream)?;
+        let (pos_ptr, _gp) = storage_ptr(&sp, lp, positions.dtype(), &stream)?;
+        let (slot_ptr, _gsl) = storage_ptr(&ssl, lsl, slot_mapping.dtype(), &stream)?;
+        let (kp_ptr, _gkp) = storage_ptr(&skp, lkp, k_pool.dtype(), &stream)?;
+        let (vp_ptr, _gvp) = storage_ptr(&svp, lvp, v_pool.dtype(), &stream)?;
 
         let rc = match q.dtype() {
             DType::BF16 => unsafe {
@@ -434,16 +444,26 @@ pub mod ops {
         scale: f32,
     ) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(q.device())?;
-        let (q_ptr, _sq, _gq) = tensor_ptr(q, &stream)?;
-        let (kp_ptr, _skp, _gkp) = tensor_ptr(k_pool, &stream)?;
-        let (vp_ptr, _svp, _gvp) = tensor_ptr(v_pool, &stream)?;
-        let (idx_ptr, _si, _gi) = tensor_ptr(decode_token_indices, &stream)?;
-        let (bt_ptr, _sbt, _gbt) = tensor_ptr(block_tables, &stream)?;
-        let (cl_ptr, _scl, _gcl) = tensor_ptr(context_lens, &stream)?;
-        let (po_ptr, _spo, _gpo) = tensor_ptr(partial_out, &stream)?;
-        let (pm_ptr, _spm, _gpm) = tensor_ptr(partial_m, &stream)?;
-        let (pl_ptr, _spl, _gpl) = tensor_ptr(partial_l, &stream)?;
-        let (out_ptr, _so, _go) = tensor_ptr(out, &stream)?;
+        let (sq, lq) = q.storage_and_layout();
+        let (skp, lkp) = k_pool.storage_and_layout();
+        let (svp, lvp) = v_pool.storage_and_layout();
+        let (si, li) = decode_token_indices.storage_and_layout();
+        let (sbt, lbt) = block_tables.storage_and_layout();
+        let (scl, lcl) = context_lens.storage_and_layout();
+        let (spo, lpo) = partial_out.storage_and_layout();
+        let (spm, lpm) = partial_m.storage_and_layout();
+        let (spl, lpl) = partial_l.storage_and_layout();
+        let (so, lo) = out.storage_and_layout();
+        let (q_ptr, _gq) = storage_ptr(&sq, lq, q.dtype(), &stream)?;
+        let (kp_ptr, _gkp) = storage_ptr(&skp, lkp, k_pool.dtype(), &stream)?;
+        let (vp_ptr, _gvp) = storage_ptr(&svp, lvp, v_pool.dtype(), &stream)?;
+        let (idx_ptr, _gi) = storage_ptr(&si, li, decode_token_indices.dtype(), &stream)?;
+        let (bt_ptr, _gbt) = storage_ptr(&sbt, lbt, block_tables.dtype(), &stream)?;
+        let (cl_ptr, _gcl) = storage_ptr(&scl, lcl, context_lens.dtype(), &stream)?;
+        let (po_ptr, _gpo) = storage_ptr(&spo, lpo, partial_out.dtype(), &stream)?;
+        let (pm_ptr, _gpm) = storage_ptr(&spm, lpm, partial_m.dtype(), &stream)?;
+        let (pl_ptr, _gpl) = storage_ptr(&spl, lpl, partial_l.dtype(), &stream)?;
+        let (out_ptr, _go) = storage_ptr(&so, lo, out.dtype(), &stream)?;
 
         let rc = match q.dtype() {
             DType::BF16 => unsafe {
@@ -522,14 +542,22 @@ pub mod ops {
         scale: f32,
     ) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(q.device())?;
-        let (q_ptr, _sq, _gq) = tensor_ptr(q, &stream)?;
-        let (kp_ptr, _skp, _gkp) = tensor_ptr(k_pool, &stream)?;
-        let (vp_ptr, _svp, _gvp) = tensor_ptr(v_pool, &stream)?;
-        let (qs_ptr, _sqs, _gqs) = tensor_ptr(prefill_q_starts, &stream)?;
-        let (ql_ptr, _sql, _gql) = tensor_ptr(prefill_q_lens, &stream)?;
-        let (po_ptr, _spo, _gpo) = tensor_ptr(prefill_pos_offsets, &stream)?;
-        let (bt_ptr, _sbt, _gbt) = tensor_ptr(prefill_block_tables, &stream)?;
-        let (out_ptr, _so, _go) = tensor_ptr(out, &stream)?;
+        let (sq, lq) = q.storage_and_layout();
+        let (skp, lkp) = k_pool.storage_and_layout();
+        let (svp, lvp) = v_pool.storage_and_layout();
+        let (sqs, lqs) = prefill_q_starts.storage_and_layout();
+        let (sql, lql) = prefill_q_lens.storage_and_layout();
+        let (spo, lpo) = prefill_pos_offsets.storage_and_layout();
+        let (sbt, lbt) = prefill_block_tables.storage_and_layout();
+        let (so, lo) = out.storage_and_layout();
+        let (q_ptr, _gq) = storage_ptr(&sq, lq, q.dtype(), &stream)?;
+        let (kp_ptr, _gkp) = storage_ptr(&skp, lkp, k_pool.dtype(), &stream)?;
+        let (vp_ptr, _gvp) = storage_ptr(&svp, lvp, v_pool.dtype(), &stream)?;
+        let (qs_ptr, _gqs) = storage_ptr(&sqs, lqs, prefill_q_starts.dtype(), &stream)?;
+        let (ql_ptr, _gql) = storage_ptr(&sql, lql, prefill_q_lens.dtype(), &stream)?;
+        let (po_ptr, _gpo) = storage_ptr(&spo, lpo, prefill_pos_offsets.dtype(), &stream)?;
+        let (bt_ptr, _gbt) = storage_ptr(&sbt, lbt, prefill_block_tables.dtype(), &stream)?;
+        let (out_ptr, _go) = storage_ptr(&so, lo, out.dtype(), &stream)?;
 
         let rc = match q.dtype() {
             DType::BF16 => unsafe {
@@ -591,8 +619,10 @@ pub mod ops {
         vocab_size: usize,
     ) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(logits.device())?;
-        let (l_ptr, _sl, _gl) = tensor_ptr(logits, &stream)?;
-        let (o_ptr, _so, _go) = tensor_ptr(out_ids, &stream)?;
+        let (sl, ll) = logits.storage_and_layout();
+        let (so, lo) = out_ids.storage_and_layout();
+        let (l_ptr, _gl) = storage_ptr(&sl, ll, logits.dtype(), &stream)?;
+        let (o_ptr, _go) = storage_ptr(&so, lo, out_ids.dtype(), &stream)?;
         let rc = match logits.dtype() {
             DType::BF16 => unsafe {
                 ffi::agent_infer_argmax_bf16(
@@ -624,7 +654,8 @@ pub mod ops {
 
     pub fn copy_u32_to_tensor(dst: &Tensor, host: &[u32]) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(dst.device())?;
-        let (dst_ptr, _s, _g) = tensor_ptr(dst, &stream)?;
+        let (s, l) = dst.storage_and_layout();
+        let (dst_ptr, _g) = storage_ptr(&s, l, dst.dtype(), &stream)?;
         let bytes = std::mem::size_of_val(host);
         let rc = unsafe {
             ffi::agent_infer_cuda_memcpy_htod_async(
@@ -639,7 +670,8 @@ pub mod ops {
 
     pub fn copy_i32_to_tensor(dst: &Tensor, host: &[i32]) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(dst.device())?;
-        let (dst_ptr, _s, _g) = tensor_ptr(dst, &stream)?;
+        let (s, l) = dst.storage_and_layout();
+        let (dst_ptr, _g) = storage_ptr(&s, l, dst.dtype(), &stream)?;
         let bytes = std::mem::size_of_val(host);
         let rc = unsafe {
             ffi::agent_infer_cuda_memcpy_htod_async(
@@ -654,7 +686,8 @@ pub mod ops {
 
     pub fn copy_u32_from_tensor(src: &Tensor, host: &mut [u32]) -> Result<(), ExecutorError> {
         let (stream, raw_stream) = with_raw_stream(src.device())?;
-        let (src_ptr, _s, _g) = tensor_ptr(src, &stream)?;
+        let (s, l) = src.storage_and_layout();
+        let (src_ptr, _g) = storage_ptr(&s, l, src.dtype(), &stream)?;
         let bytes = std::mem::size_of_val(host);
         let rc = unsafe {
             ffi::agent_infer_cuda_memcpy_dtoh_async(
