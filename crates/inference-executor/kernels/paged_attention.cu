@@ -58,7 +58,11 @@ __device__ __forceinline__ float block_reduce_sum(float val, float* shmem) {
         shmem[0] = total;
     }
     __syncthreads();
-    return shmem[0];
+    const float res = shmem[0];
+    // Prevent faster warps (e.g., warp 0) from overwriting shmem[0..num_warps] on the next
+    // KV loop iteration before slower warps have finished reading `shmem[0]`.
+    __syncthreads();
+    return res;
 }
 
 // -----------------------------------------------------------------------------

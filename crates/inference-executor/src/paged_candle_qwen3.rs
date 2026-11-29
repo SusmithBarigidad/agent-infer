@@ -467,8 +467,6 @@ pub struct PagedCandleQwen3Executor {
     #[cfg_attr(not(feature = "cuda"), allow(dead_code))]
     num_heads: usize,
     #[cfg_attr(not(feature = "cuda"), allow(dead_code))]
-    num_kv_heads: usize,
-    #[cfg_attr(not(feature = "cuda"), allow(dead_code))]
     head_dim: usize,
     opts: PagedExecutorOptConfig,
     embed_tokens: Embedding,
@@ -650,7 +648,6 @@ impl PagedCandleQwen3Executor {
             kv_blocks,
             block_size,
             num_heads: cfg.num_attention_heads,
-            num_kv_heads: cfg.num_key_value_heads,
             head_dim: cfg.head_dim,
             opts,
             embed_tokens,
@@ -995,6 +992,16 @@ impl PagedCandleQwen3Executor {
         let mut max_prefill_q_len = 0usize;
         let mut max_prefill_blocks = 0usize;
 
+        struct LongPrefillDesc {
+            start: usize,
+            len: usize,
+            total_len: usize,
+            num_used_blocks: usize,
+            block_idx_t: Tensor,
+            causal_mask: Tensor,
+        }
+        let mut long_prefills: Vec<LongPrefillDesc> = Vec::new();
+
         let mut sample_positions: Vec<u32> = Vec::new();
         let mut sample_slots: Vec<(usize, f32)> = Vec::new();
 
@@ -1041,13 +1048,39 @@ impl PagedCandleQwen3Executor {
                 decode_ctx_lens.push(total_len as i32);
                 max_decode_blocks = max_decode_blocks.max(needed_blocks);
                 max_decode_ctx = max_decode_ctx.max(total_len);
-            } else {
+            } else if len <= 16 {
                 prefill_q_starts.push(start as i32);
                 prefill_q_lens.push(len as i32);
                 prefill_pos_offsets.push(seq.position_offset as i32);
                 prefill_seq_blocks.push(&seq.block_table[..needed_blocks]);
                 max_prefill_q_len = max_prefill_q_len.max(len);
                 max_prefill_blocks = max_prefill_blocks.max(needed_blocks);
+            } else {
+                let block_ids: Vec<u32> = seq.block_table[..needed_blocks]
+                    .iter()
+                    .map(|b| b.0)
+                    .collect();
+                let block_idx_t = Tensor::from_vec(block_ids, needed_blocks, &self.device)
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let pos_offset = seq.position_offset;
+                let mask_vals: Vec<f32> = (0..len)
+                    .flat_map(|i| {
+                        let q_pos = pos_offset + i;
+                        (0..total_len)
+                            .map(move |j| if j <= q_pos { 0.0f32 } else { f32::NEG_INFINITY })
+                    })
+                    .collect();
+                let causal_mask = Tensor::from_vec(mask_vals, (1, 1, len, total_len), &self.device)
+                    .and_then(|m| m.to_dtype(self.dtype))
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                long_prefills.push(LongPrefillDesc {
+                    start,
+                    len,
+                    total_len,
+                    num_used_blocks: needed_blocks,
+                    block_idx_t,
+                    causal_mask,
+                });
             }
 
             if !seq.is_prefill_chunk || seq.is_final_prefill_chunk {
@@ -1208,6 +1241,67 @@ impl PagedCandleQwen3Executor {
                     max_blks,
                     scale,
                 )?;
+            }
+
+            for lp in &long_prefills {
+                let q_s = q_all
+                    .narrow(0, lp.start, lp.len)
+                    .and_then(|t| t.unsqueeze(0))
+                    .and_then(|t| t.transpose(1, 2))
+                    .and_then(|t| t.contiguous())
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let k_seq = pool.k_layers[layer_idx]
+                    .index_select(&lp.block_idx_t, 0)
+                    .and_then(|t| t.transpose(0, 1))
+                    .and_then(|t| {
+                        t.reshape((
+                            1,
+                            layer.num_kv_heads,
+                            lp.num_used_blocks * self.block_size,
+                            layer.head_dim,
+                        ))
+                    })
+                    .and_then(|t| t.narrow(2, 0, lp.total_len))
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let v_seq = pool.v_layers[layer_idx]
+                    .index_select(&lp.block_idx_t, 0)
+                    .and_then(|t| t.transpose(0, 1))
+                    .and_then(|t| {
+                        t.reshape((
+                            1,
+                            layer.num_kv_heads,
+                            lp.num_used_blocks * self.block_size,
+                            layer.head_dim,
+                        ))
+                    })
+                    .and_then(|t| t.narrow(2, 0, lp.total_len))
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let k_rep = repeat_kv(k_seq, layer.num_kv_groups)
+                    .and_then(|t| t.contiguous())
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let v_rep = repeat_kv(v_seq, layer.num_kv_groups)
+                    .and_then(|t| t.contiguous())
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let scores = q_s
+                    .matmul(
+                        &k_rep
+                            .transpose(2, 3)
+                            .map_err(|e| ExecutorError::Backend(e.to_string()))?,
+                    )
+                    .and_then(|s| s * (scale as f64))
+                    .and_then(|s| s.broadcast_add(&lp.causal_mask))
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let probs = candle_nn::ops::softmax_last_dim(&scores)
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                let ctx = probs
+                    .matmul(&v_rep)
+                    .and_then(|t| t.squeeze(0))
+                    .and_then(|t| t.transpose(0, 1))
+                    .and_then(|t| t.contiguous())
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
+                attn_out
+                    .slice_set(&ctx, 0, lp.start)
+                    .map_err(|e| ExecutorError::Backend(e.to_string()))?;
             }
 
             let attn_out_proj = attn_out
@@ -1926,5 +2020,139 @@ mod tests {
         assert_eq!(d2_out.seq_outputs[0].sampled_token, Some(d2_0));
         assert_eq!(d2_out.seq_outputs[1].sampled_token, Some(d2_1));
         assert_eq!(d2_out.seq_outputs[2].sampled_token, Some(d2_2));
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    fn paged_qwen3_bf16_head_dim_128_matches_reference_on_cuda() {
+        let dev = CandleDeviceKind::Cuda.into_device().unwrap();
+        let cfg = Qwen3Config {
+            vocab_size: 256,
+            hidden_size: 512,
+            intermediate_size: 1024,
+            num_hidden_layers: 2,
+            num_attention_heads: 4,
+            head_dim: 128,
+            attention_bias: false,
+            num_key_value_heads: 2,
+            max_position_embeddings: 2048,
+            sliding_window: None,
+            max_window_layers: 2,
+            tie_word_embeddings: true,
+            rope_theta: 10000.0,
+            rms_norm_eps: 1e-6,
+            use_sliding_window: false,
+            hidden_act: Activation::Silu,
+        };
+        let tensors = build_deterministic_qwen3_tensors(&cfg, &dev, DType::BF16).unwrap();
+        let ref_exec = PagedCandleQwen3Executor::from_varbuilder(
+            CandleDeviceKind::Cuda,
+            dev.clone(),
+            DType::BF16,
+            "hd128-ref".into(),
+            &cfg,
+            VarBuilder::from_tensors(tensors.clone(), DType::BF16, &dev),
+            64,
+            16,
+            PagedExecutorOptConfig {
+                enable_fused_projections: false,
+                enable_cuda_paged_attn: false,
+                enable_cuda_graphs: false,
+                use_flashinfer: false,
+            },
+        )
+        .unwrap();
+        let opt_exec = PagedCandleQwen3Executor::from_varbuilder(
+            CandleDeviceKind::Cuda,
+            dev.clone(),
+            DType::BF16,
+            "hd128-opt".into(),
+            &cfg,
+            VarBuilder::from_tensors(tensors, DType::BF16, &dev),
+            64,
+            16,
+            PagedExecutorOptConfig::default(),
+        )
+        .unwrap();
+
+        // 1) Long prefill (> 16 tokens) + shared short chunk (<= 16 tokens) + pure decode
+        let prompt_long: Vec<u32> = (10..34).collect(); // 24 tokens
+        let prompt_short: Vec<u32> = (40..52).collect(); // 12 tokens
+
+        let step1 = ExecutionBatch {
+            step_id: 1,
+            sequences: vec![
+                ScheduledSeqInput {
+                    seq_id: 1,
+                    token_ids: prompt_long.clone(),
+                    position_offset: 0,
+                    total_prompt_len: 24,
+                    is_prefill_chunk: true,
+                    is_final_prefill_chunk: true,
+                    block_table: vec![BlockId(0), BlockId(1)],
+                    temperature: 0.0,
+                    top_p: 1.0,
+                    eos_token_id: 2,
+                },
+                ScheduledSeqInput {
+                    seq_id: 2,
+                    token_ids: prompt_short.clone(),
+                    position_offset: 0,
+                    total_prompt_len: 12,
+                    is_prefill_chunk: true,
+                    is_final_prefill_chunk: true,
+                    block_table: vec![BlockId(2)],
+                    temperature: 0.0,
+                    top_p: 1.0,
+                    eos_token_id: 2,
+                },
+            ],
+        };
+        let r1 = ref_exec.execute_step(&step1).unwrap();
+        let o1 = opt_exec.execute_step(&step1).unwrap();
+        assert_eq!(o1.seq_outputs[0].sampled_token, r1.seq_outputs[0].sampled_token);
+        assert_eq!(o1.seq_outputs[1].sampled_token, r1.seq_outputs[1].sampled_token);
+
+        let mut tok0 = o1.seq_outputs[0].sampled_token.unwrap();
+        let mut tok1 = o1.seq_outputs[1].sampled_token.unwrap();
+
+        // 2) Pure decode steps (captures on step 2, replays CUDA Graph on step 3)
+        for dstep in 0..2usize {
+            let db = ExecutionBatch {
+                step_id: 2 + dstep as u64,
+                sequences: vec![
+                    ScheduledSeqInput {
+                        seq_id: 1,
+                        token_ids: vec![tok0],
+                        position_offset: 24 + dstep,
+                        total_prompt_len: 24,
+                        is_prefill_chunk: false,
+                        is_final_prefill_chunk: false,
+                        block_table: vec![BlockId(0), BlockId(1)],
+                        temperature: 0.0,
+                        top_p: 1.0,
+                        eos_token_id: 2,
+                    },
+                    ScheduledSeqInput {
+                        seq_id: 2,
+                        token_ids: vec![tok1],
+                        position_offset: 12 + dstep,
+                        total_prompt_len: 12,
+                        is_prefill_chunk: false,
+                        is_final_prefill_chunk: false,
+                        block_table: vec![BlockId(2)],
+                        temperature: 0.0,
+                        top_p: 1.0,
+                        eos_token_id: 2,
+                    },
+                ],
+            };
+            let rr = ref_exec.execute_step(&db).unwrap();
+            let oo = opt_exec.execute_step(&db).unwrap();
+            assert_eq!(oo.seq_outputs[0].sampled_token, rr.seq_outputs[0].sampled_token);
+            assert_eq!(oo.seq_outputs[1].sampled_token, rr.seq_outputs[1].sampled_token);
+            tok0 = oo.seq_outputs[0].sampled_token.unwrap();
+            tok1 = oo.seq_outputs[1].sampled_token.unwrap();
+        }
     }
 }
