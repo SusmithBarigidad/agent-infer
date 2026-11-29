@@ -49,6 +49,7 @@ struct SequenceState {
     radix_handle: Option<RadixNodeHandle>,
     needs_radix_insert: bool,
     bypass_coalesce: bool,
+    promised_coalesce_tokens: usize,
     all_tokens: Vec<u32>,
 }
 
@@ -210,6 +211,7 @@ impl ContinuousBatchScheduler {
             radix_handle: None,
             needs_radix_insert: false,
             bypass_coalesce: false,
+            promised_coalesce_tokens: 0,
             all_tokens,
         };
 
@@ -252,6 +254,7 @@ impl ContinuousBatchScheduler {
                     );
                 }
                 promoted.bypass_coalesce = true;
+                promoted.promised_coalesce_tokens = 0;
                 self.waiting_ready.push_front(promoted);
             }
         }
@@ -316,6 +319,7 @@ impl ContinuousBatchScheduler {
             victim.computed_tokens = 0;
             victim.prefix_hit_tokens = 0;
             victim.needs_radix_insert = false;
+            victim.promised_coalesce_tokens = 0;
             self.waiting_ready.push_front(victim);
             self.handle_leader_removed(victim_seq_id, true);
             self.metrics.preemptions_total.fetch_add(1, Ordering::Relaxed);
@@ -350,8 +354,14 @@ impl ContinuousBatchScheduler {
             .map(|(&sid, _)| sid)
             .collect();
         for sid in cancelled_coalesced {
-            if let Some(seq) = self.waiting_coalesced.remove(&sid) {
+            if let Some(mut seq) = self.waiting_coalesced.remove(&sid) {
                 let rid = seq.req.request_id.clone();
+                if seq.promised_coalesce_tokens > 0 {
+                    seq.promised_coalesce_tokens = 0;
+                    self.metrics
+                        .coalesce_failed_attempts_total
+                        .fetch_add(1, Ordering::Relaxed);
+                }
                 self.coalescing.on_follower_removed(sid);
                 self.cleanup_sequence(seq);
                 self.cancel_dag_node(&rid);
@@ -366,6 +376,10 @@ impl ContinuousBatchScheduler {
             for fid in expired {
                 if let Some(mut f) = self.waiting_coalesced.remove(&fid) {
                     f.bypass_coalesce = true;
+                    f.promised_coalesce_tokens = 0;
+                    self.metrics
+                        .coalesce_failed_attempts_total
+                        .fetch_add(1, Ordering::Relaxed);
                     self.waiting_ready.push_front(f);
                 }
             }
@@ -697,6 +711,7 @@ impl ContinuousBatchScheduler {
                             i64::from(candidate.req.agent.priority.unwrap_or(0)) * 1_000
                         };
                         let cid = candidate.seq_id;
+                        candidate.promised_coalesce_tokens = shared_tokens;
                         self.waiting_coalesced.insert(cid, candidate);
                         self.coalescing
                             .attach_follower(cid, leader_seq_id, shared_tokens, prio);
@@ -704,7 +719,7 @@ impl ContinuousBatchScheduler {
                             .coalesced_requests_total
                             .fetch_add(1, Ordering::Relaxed);
                         self.metrics
-                            .coalesced_tokens_saved_total
+                            .potential_reusable_tokens_total
                             .fetch_add(shared_tokens as u64, Ordering::Relaxed);
                         continue;
                     }
@@ -720,26 +735,55 @@ impl ContinuousBatchScheduler {
                 }
             }
 
+            // Record honest physical vs. potential prefix reuse at actual admission time.
+            let promised = candidate.promised_coalesce_tokens;
+            candidate.promised_coalesce_tokens = 0;
+
             if let Some(pm) = pending_pm {
                 // Leave at least 1 prompt token to evaluate on final prefill step to sample token 0.
                 let max_reusable = prompt_len.saturating_sub(1);
-                let usable_tokens = if self.supports_external_paged_kv {
-                    pm.matched_tokens.min(max_reusable)
+                let actual_usable_tokens = if self.supports_external_paged_kv {
+                    let usable_blocks =
+                        pm.matched_tokens.min(max_reusable) / self.cfg.block_size_tokens;
+                    usable_blocks * self.cfg.block_size_tokens
                 } else {
                     0
                 };
 
-                if pm.matched_tokens > 0 {
+                if promised == 0 && pm.matched_tokens > 0 {
+                    self.metrics
+                        .potential_reusable_tokens_total
+                        .fetch_add(pm.matched_tokens as u64, Ordering::Relaxed);
+                }
+
+                if actual_usable_tokens > 0 {
                     self.metrics.prefix_cache_hits.fetch_add(1, Ordering::Relaxed);
                     self.metrics
                         .prefix_cached_tokens_reused
-                        .fetch_add(pm.matched_tokens as u64, Ordering::Relaxed);
+                        .fetch_add(actual_usable_tokens as u64, Ordering::Relaxed);
                 } else {
                     self.metrics.prefix_cache_misses.fetch_add(1, Ordering::Relaxed);
                 }
 
-                if usable_tokens > 0 {
-                    let usable_blocks = usable_tokens / self.cfg.block_size_tokens;
+                if promised > 0 {
+                    let avoided = actual_usable_tokens.min(promised);
+                    if avoided > 0 {
+                        self.metrics
+                            .coalesced_tokens_avoided_total
+                            .fetch_add(avoided as u64, Ordering::Relaxed);
+                        self.metrics
+                            .coalesced_tokens_saved_total
+                            .fetch_add(avoided as u64, Ordering::Relaxed);
+                    }
+                    if avoided < promised {
+                        self.metrics
+                            .coalesce_failed_attempts_total
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+
+                if actual_usable_tokens > 0 {
+                    let usable_blocks = actual_usable_tokens / self.cfg.block_size_tokens;
                     let used_prefix_blocks = pm.block_ids[..usable_blocks].to_vec();
                     for &unused in &pm.block_ids[usable_blocks..] {
                         let _ = self.pool.dec_ref(unused);
@@ -747,10 +791,10 @@ impl ContinuousBatchScheduler {
                     candidate.block_table = PagedBlockTable::from_prefix(
                         self.cfg.block_size_tokens,
                         used_prefix_blocks,
-                        usable_blocks * self.cfg.block_size_tokens,
+                        actual_usable_tokens,
                     );
-                    candidate.prefix_hit_tokens = usable_blocks * self.cfg.block_size_tokens;
-                    candidate.computed_tokens = candidate.prefix_hit_tokens;
+                    candidate.prefix_hit_tokens = actual_usable_tokens;
+                    candidate.computed_tokens = actual_usable_tokens;
                     if let Some(h) = pm.last_node {
                         self.radix.pin_branch(h);
                         candidate.radix_handle = Some(h);
@@ -759,6 +803,13 @@ impl ContinuousBatchScheduler {
                     for b in pm.block_ids {
                         let _ = self.pool.dec_ref(b);
                     }
+                }
+            } else {
+                self.metrics.prefix_cache_misses.fetch_add(1, Ordering::Relaxed);
+                if promised > 0 {
+                    self.metrics
+                        .coalesce_failed_attempts_total
+                        .fetch_add(1, Ordering::Relaxed);
                 }
             }
 
@@ -874,6 +925,7 @@ impl ContinuousBatchScheduler {
                                 i64::from(candidate.req.agent.priority.unwrap_or(0)) * 1_000
                             };
                             let cid = candidate.seq_id;
+                            candidate.promised_coalesce_tokens = shared_tokens;
                             self.waiting_coalesced.insert(cid, candidate);
                             self.coalescing
                                 .attach_follower(cid, leader_seq_id, shared_tokens, prio);
@@ -881,7 +933,7 @@ impl ContinuousBatchScheduler {
                                 .coalesced_requests_total
                                 .fetch_add(1, Ordering::Relaxed);
                             self.metrics
-                                .coalesced_tokens_saved_total
+                                .potential_reusable_tokens_total
                                 .fetch_add(shared_tokens as u64, Ordering::Relaxed);
                             continue;
                         }
@@ -1077,12 +1129,9 @@ impl ContinuousBatchScheduler {
                         e2e_us: elapsed_us,
                         scheduler_overhead_us: s.scheduler_overhead_us + prepared.prepare_us,
                     };
-                    let _ = s.tx.send(TokenEvent::Finished {
-                        finish_reason,
-                        stats,
-                    });
-
                     let finished = self.running.remove(idx);
+                    let fin_sid = finished.seq_id;
+                    let tx_fin = finished.tx.clone();
                     if self.cfg.enable_radix_cache && finished.needs_radix_insert {
                         let bonus = if self.cfg.enable_predictive_retention
                             && finished.req.agent.has_dag_constraints()
@@ -1101,11 +1150,14 @@ impl ContinuousBatchScheduler {
                         );
                     }
                     completed_req_ids.push(finished.req.request_id.clone());
-                    finished_seq_ids.push(finished.seq_id);
-                    let fin_sid = finished.seq_id;
+                    finished_seq_ids.push(fin_sid);
                     self.cleanup_sequence(finished);
                     self.handle_leader_removed(fin_sid, false);
                     self.metrics.requests_completed.fetch_add(1, Ordering::Relaxed);
+                    let _ = tx_fin.send(TokenEvent::Finished {
+                        finish_reason,
+                        stats,
+                    });
                     continue;
                 }
             }
@@ -1447,5 +1499,105 @@ mod coalescing_tests {
         let prep = sched.prepare_step().unwrap();
         assert_eq!(prep.batch.sequences.len(), 2);
         assert_eq!(sched.metrics.snapshot().coalesce_bypassed_deadline_total, 1);
+    }
+
+    #[test]
+    fn honest_telemetry_tracks_physical_vs_avoided_vs_failed_coalescing() {
+        // 1. Successful coalescing across chunked prefill boundaries with 3-token Qwen3 chat header.
+        let cfg = SchedulerConfig {
+            block_size_tokens: 16,
+            max_prefill_tokens_per_step: 512,
+            chunked_prefill_policy: ChunkedPrefillPolicy::SequentialFixed(256),
+            ..Default::default()
+        };
+        let mut sched = make_sched(cfg, 1024);
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_0_6B,
+            GpuProfile::H100_80GB,
+            SimulationTimingMode::ZeroDelay,
+            1024,
+            16,
+            true,
+        );
+
+        let mut shared = vec![151_644u32, 872, 198];
+        shared.extend(100..617); // 520 tokens -> aligned checkpoint = 512
+        for i in 0..4 {
+            let mut toks = shared.clone();
+            toks.extend((2000 + i * 24)..(2000 + i * 24 + 24));
+            let (sub, _) = make_sub(&format!("bpe-{i}"), toks, AgentMetadata::default());
+            sched.admit(sub);
+        }
+        // Plus a distinct-prefix prompt starting with the same 3-token Qwen3 chat header [151644, 872, 198]
+        let mut distinct = vec![151_644u32, 872, 198];
+        distinct.extend(9000..9300);
+        let (sub_d, _) = make_sub("distinct", distinct, AgentMetadata::default());
+        sched.admit(sub_d);
+
+        while let Some(prep) = sched.prepare_step() {
+            let out = exec.execute_step(&prep.batch).unwrap();
+            let _ = sched.commit_step(&prep, out);
+        }
+
+        let snap = sched.metrics.snapshot();
+        assert_eq!(snap.requests_completed, 5);
+        assert_eq!(snap.coalesced_requests_total, 3);
+        assert_eq!(snap.prefix_cache_hits, 3);
+        assert_eq!(snap.coalesced_tokens_avoided_total, 3 * 512);
+        assert_eq!(snap.coalesced_tokens_saved_total, 3 * 512);
+        assert_eq!(snap.prefix_cached_tokens_reused, 3 * 512);
+        assert_eq!(snap.potential_reusable_tokens_total, 3 * 512);
+        assert_eq!(snap.coalesce_failed_attempts_total, 0);
+        assert_eq!(snap.redundant_prefill_tokens_total, 0);
+        assert_eq!(
+            snap.prompt_tokens_total,
+            snap.prefill_tokens_computed_total + snap.prefix_cached_tokens_reused
+        );
+
+        // 2. Expiry failure under Adaptive chunking: follower attaches when active_decodes == 0
+        // (`chunk_cap = 128`, `384 / 128 = 3 <= max_wait_steps 3`), then two short requests enter decode
+        // and reduce Adaptive `chunk_cap` to 85, so the follower expires before 384 completes and must
+        // record `coalesce_failed_attempts_total == 1` with ZERO `coalesced_tokens_avoided_total`.
+        use crate::config::CoalesceConfig;
+        let cfg_exp = SchedulerConfig {
+            block_size_tokens: 16,
+            max_prefill_tokens_per_step: 128,
+            chunked_prefill_policy: ChunkedPrefillPolicy::Adaptive,
+            coalesce: CoalesceConfig {
+                min_shared_tokens: 128,
+                max_wait_steps: 3,
+                benefit_ratio: 1.0,
+                min_adaptive_chunk_tokens: 64,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut sched_exp = make_sched(cfg_exp, 512);
+        let p384: Vec<u32> = (10..400).collect(); // aligned shared prefix = 384 tokens
+        for b_idx in 0..4 {
+            let (blk, _) = make_sub(
+                &format!("blk-{b_idx}"),
+                ((5000 + b_idx * 32)..(5000 + b_idx * 32 + 16)).collect(),
+                AgentMetadata {
+                    priority: Some(20),
+                    ..Default::default()
+                },
+            );
+            sched_exp.admit(blk);
+        }
+        let (sl, _) = make_sub("leader", p384.clone(), AgentMetadata::default());
+        let (sf, _) = make_sub("follower", p384, AgentMetadata::default());
+        sched_exp.admit(sl);
+        sched_exp.admit(sf);
+
+        while let Some(prep) = sched_exp.prepare_step() {
+            let out = exec.execute_step(&prep.batch).unwrap();
+            let _ = sched_exp.commit_step(&prep, out);
+        }
+        let s_exp = sched_exp.metrics.snapshot();
+        assert_eq!(s_exp.coalesced_requests_total, 1);
+        assert_eq!(s_exp.coalesce_failed_attempts_total, 1);
+        assert_eq!(s_exp.coalesced_tokens_avoided_total, 0);
+        assert_eq!(s_exp.coalesced_tokens_saved_total, 0);
     }
 }

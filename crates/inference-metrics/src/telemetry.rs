@@ -36,9 +36,12 @@ pub struct MetricsSnapshot {
     pub generated_tokens_total: u64,
     pub prefix_cache_hits: u64,
     pub prefix_cache_misses: u64,
+    pub potential_reusable_tokens_total: u64,
     pub prefix_cached_tokens_reused: u64,
     pub coalesced_requests_total: u64,
+    pub coalesced_tokens_avoided_total: u64,
     pub coalesced_tokens_saved_total: u64,
+    pub coalesce_failed_attempts_total: u64,
     pub coalesce_bypassed_deadline_total: u64,
     pub coalesce_leader_failovers_total: u64,
     pub kv_evictions_total: u64,
@@ -71,9 +74,12 @@ pub struct MetricsRegistry {
     pub generated_tokens_total: AtomicU64,
     pub prefix_cache_hits: AtomicU64,
     pub prefix_cache_misses: AtomicU64,
+    pub potential_reusable_tokens_total: AtomicU64,
     pub prefix_cached_tokens_reused: AtomicU64,
     pub coalesced_requests_total: AtomicU64,
+    pub coalesced_tokens_avoided_total: AtomicU64,
     pub coalesced_tokens_saved_total: AtomicU64,
+    pub coalesce_failed_attempts_total: AtomicU64,
     pub coalesce_bypassed_deadline_total: AtomicU64,
     pub coalesce_leader_failovers_total: AtomicU64,
     pub kv_evictions_total: AtomicU64,
@@ -113,9 +119,12 @@ impl MetricsRegistry {
             generated_tokens_total: AtomicU64::new(0),
             prefix_cache_hits: AtomicU64::new(0),
             prefix_cache_misses: AtomicU64::new(0),
+            potential_reusable_tokens_total: AtomicU64::new(0),
             prefix_cached_tokens_reused: AtomicU64::new(0),
             coalesced_requests_total: AtomicU64::new(0),
+            coalesced_tokens_avoided_total: AtomicU64::new(0),
             coalesced_tokens_saved_total: AtomicU64::new(0),
+            coalesce_failed_attempts_total: AtomicU64::new(0),
             coalesce_bypassed_deadline_total: AtomicU64::new(0),
             coalesce_leader_failovers_total: AtomicU64::new(0),
             kv_evictions_total: AtomicU64::new(0),
@@ -149,9 +158,12 @@ impl MetricsRegistry {
             generated_tokens_total: self.generated_tokens_total.load(Ordering::Relaxed),
             prefix_cache_hits: self.prefix_cache_hits.load(Ordering::Relaxed),
             prefix_cache_misses: self.prefix_cache_misses.load(Ordering::Relaxed),
+            potential_reusable_tokens_total: self.potential_reusable_tokens_total.load(Ordering::Relaxed),
             prefix_cached_tokens_reused: self.prefix_cached_tokens_reused.load(Ordering::Relaxed),
             coalesced_requests_total: self.coalesced_requests_total.load(Ordering::Relaxed),
+            coalesced_tokens_avoided_total: self.coalesced_tokens_avoided_total.load(Ordering::Relaxed),
             coalesced_tokens_saved_total: self.coalesced_tokens_saved_total.load(Ordering::Relaxed),
+            coalesce_failed_attempts_total: self.coalesce_failed_attempts_total.load(Ordering::Relaxed),
             coalesce_bypassed_deadline_total: self.coalesce_bypassed_deadline_total.load(Ordering::Relaxed),
             coalesce_leader_failovers_total: self.coalesce_leader_failovers_total.load(Ordering::Relaxed),
             kv_evictions_total: self.kv_evictions_total.load(Ordering::Relaxed),
@@ -189,9 +201,12 @@ impl MetricsRegistry {
              agent_infer_generated_tokens_total {}\n\
              agent_infer_prefix_cache_hits_total {}\n\
              agent_infer_prefix_cache_misses_total {}\n\
+             agent_infer_potential_reusable_tokens_total {}\n\
              agent_infer_prefix_cached_tokens_reused_total {}\n\
              agent_infer_coalesced_requests_total {}\n\
+             agent_infer_coalesced_tokens_avoided_total {}\n\
              agent_infer_coalesced_tokens_saved_total {}\n\
+             agent_infer_coalesce_failed_attempts_total {}\n\
              agent_infer_kv_evictions_total {}\n\
              agent_infer_preemptions_total {}\n\
              agent_infer_scheduler_steps_total {}\n\
@@ -216,9 +231,12 @@ impl MetricsRegistry {
             s.generated_tokens_total,
             s.prefix_cache_hits,
             s.prefix_cache_misses,
+            s.potential_reusable_tokens_total,
             s.prefix_cached_tokens_reused,
             s.coalesced_requests_total,
+            s.coalesced_tokens_avoided_total,
             s.coalesced_tokens_saved_total,
+            s.coalesce_failed_attempts_total,
             s.kv_evictions_total,
             s.preemptions_total,
             s.scheduler_steps_total,

@@ -481,11 +481,14 @@ def summarize_burst(
             "prefill_tokens_computed_total",
             "redundant_prefill_tokens_total",
             "generated_tokens_total",
+            "potential_reusable_tokens_total",
             "prefix_cache_hits",
             "prefix_cache_misses",
             "prefix_cached_tokens_reused",
             "coalesced_requests_total",
+            "coalesced_tokens_avoided_total",
             "coalesced_tokens_saved_total",
+            "coalesce_failed_attempts_total",
             "requests_completed",
         ):
             telemetry_delta[k] = am.get(k, 0) - bm.get(k, 0)
