@@ -1,0 +1,9 @@
+config,label,lam35_strict_goodput,lam35_strict_ci95,lam35_int_tpot95_ms,dag_wct_p50_ms,dag_wct_p50_ci95
+exp17_8b_vllm_fcfs_2048,vLLM FCFS (2048),3.638,0.128,72.29,5466.884,119.521
+exp17_8b_vllm_native_priority,vLLM Priority,3.64,0.123,71.642,5303.311,116.177
+exp17_8b_acaas_full,ACAAS Full,4.511,0.125,43.399,5770.554,335.334
+exp17_8b_acaas_no_agent_meta,- AgentMeta (Priority+SLO),4.627,0.237,43.079,5786.611,156.663
+exp17_8b_acaas_no_tpot_cap,- TpotCap,3.624,0.136,72.007,5284.887,132.273
+exp17_8b_acaas_no_kv_ttl,- KvTtl,4.457,0.12,43.323,5747.189,133.395
+exp17_8b_acaas_coalesce_on,+ Coalesce,4.492,0.203,43.842,5728.236,173.654
+exp17_8b_acaas_no_starvation,- Starvation,4.413,0.167,43.788,4755.779,265.717

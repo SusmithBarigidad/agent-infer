@@ -27,9 +27,24 @@ class MockRequest:
         return len(self.prompt_token_ids)
 
 
+class MockBlock:
+    def __init__(self, block_id: int) -> None:
+        self.block_id = block_id
+
+
 class MockFreeQueue:
     def __init__(self, free_blocks: int) -> None:
-        self.num_free_blocks = free_blocks
+        self._items: deque[MockBlock] = deque(MockBlock(i + 1) for i in range(free_blocks))
+
+    @property
+    def num_free_blocks(self) -> int:
+        return len(self._items)
+
+    def popleft(self) -> MockBlock:
+        return self._items.popleft()
+
+    def append(self, blk: MockBlock) -> None:
+        self._items.append(blk)
 
 
 class MockBlockPool:
@@ -42,9 +57,13 @@ class MockKvCacheManager:
     def __init__(self, total: int = 1000, free: int = 900) -> None:
         self.block_pool = MockBlockPool(total, free)
         self.warm_tokens: Dict[str, int] = {}
+        self.req_blocks: Dict[str, List[List[int]]] = {}
 
     def get_computed_blocks(self, req: MockRequest):
         return ([], self.warm_tokens.get(req.request_id, 0))
+
+    def get_block_ids(self, req_id: str) -> List[List[int]]:
+        return self.req_blocks.get(req_id, [])
 
 
 class MockBaseVllmScheduler:
@@ -178,6 +197,89 @@ class VllmPluginSchedulerTests(unittest.TestCase):
         sched.schedule()
         self.assertEqual(sched.waiting[0].request_id, "victim")
         self.assertGreaterEqual(sched._stats["starvation_promotions_total"], 1)
+
+    def test_tpot_cap_toggle_disables_budget_narrowing(self):
+        sched = TestableAcaasScheduler()
+        sched.enable_tpot_cap = False
+        for i in range(8):
+            dec = MockRequest(
+                f"dec-{i}",
+                list(range(10, 210)),
+                num_computed_tokens=205,
+                sampling_params=MockSamplingParams(extra_args={"tpot_slo_ms": 55}),
+            )
+            sched._meta[dec.request_id] = __import__(
+                "integrations.vllm_acaas.acaas_scheduler", fromlist=["_extract_agent_meta"]
+            )._extract_agent_meta(dec)
+            sched.running.append(dec)
+        sched.add_request(MockRequest("bg-cold", list(range(5000, 6536))))
+        sched.schedule()
+        self.assertEqual(sched._stats["tpot_budget_caps_total"], 0)
+
+    def test_kv_ttl_hook_defers_under_moderate_pressure_and_evicts_high_pressure(self):
+        sched = TestableAcaasScheduler()
+        sched.enable_kv_ttl = True
+        sched._install_kv_ttl_hook()
+        tool_req = MockRequest(
+            "tool-session",
+            list(range(1, 64)),
+            sampling_params=MockSamplingParams(
+                extra_args={"expected_tool_pause_ms": 800, "expected_followup": True}
+            ),
+        )
+        sched.add_request(tool_req)
+        # Blocks 1 & 2 belong to tool_req; block 3 is unretained
+        sched.kv_cache_manager.block_pool = MockBlockPool(total=10, free=3)  # pressure=0.70 < 0.85
+        sched._kv_ttl_hooked = False
+        sched._install_kv_ttl_hook()
+        sched.kv_cache_manager.req_blocks["tool-session"] = [[1, 2]]
+        sched.finish_requests(["tool-session"], "finished")
+        self.assertGreaterEqual(sched._stats["kv_ttl_blocks_tagged_total"], 2)
+
+        # Popping under 0.70 pressure should skip retained blocks 1, 2 and pop block 3 first
+        popped = sched.kv_cache_manager.block_pool.free_block_queue.popleft()
+        self.assertEqual(popped.block_id, 3)
+        self.assertGreaterEqual(sched._stats["kv_ttl_evictions_deferred_total"], 2)
+
+        # Under high pressure (9/10 used = 0.90 >= 0.85), TTL must not defer eviction
+        sched.kv_cache_manager.block_pool.num_gpu_blocks = 20
+        prev_def = sched._stats["kv_ttl_evictions_deferred_total"]
+        _ = sched.kv_cache_manager.block_pool.free_block_queue.popleft()
+        self.assertEqual(sched._stats["kv_ttl_evictions_deferred_total"], prev_def)
+
+    def test_agent_meta_and_starvation_ablation_toggles(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "ACAAS_VLLM_NATIVE_APC": "1",
+                "ACAAS_ENABLE_AGENT_META": "0",
+                "ACAAS_ENABLE_STARVATION": "0",
+            },
+        ):
+            sched = TestableAcaasScheduler()
+            self.assertFalse(sched.enable_coalescing)
+            self.assertFalse(sched.enable_agent_meta)
+            self.assertFalse(sched.enable_starvation)
+
+            # Starvation promotion disabled: old low-priority request must not be promoted above high-prio
+            victim = MockRequest("victim", list(range(1, 100)), priority=-10)
+            sched.add_request(victim)
+            sched._meta["victim"].submitted_at_s = time.monotonic() - 5.0
+            hi = MockRequest(
+                "hi",
+                list(range(200, 300)),
+                priority=10,
+                sampling_params=MockSamplingParams(
+                    extra_args={"critical_path_tokens": 2500, "pending_descendants": 3}
+                ),
+            )
+            sched.add_request(hi)
+            sched.schedule()
+            self.assertEqual(sched.waiting[0].request_id, "hi")
+            self.assertEqual(sched._stats["starvation_promotions_total"], 0)
 
 
 if __name__ == "__main__":

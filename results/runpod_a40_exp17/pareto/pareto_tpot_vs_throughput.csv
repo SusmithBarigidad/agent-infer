@@ -1,0 +1,13 @@
+config,label,out_tok_s,out_tok_s_ci95,int_tpot_p95_ms,int_tpot_p95_ci95,int_ttft_p95_ms,bg_e2e_p50_ms,strict_goodput_req_s,strict_goodput_ci95,standard_goodput_req_s
+exp17_8b_vllm_fcfs_2048,vLLM FCFS (2048),102.397,8.184,72.29,6.834,435.599,1402.163,3.638,0.128,4.435
+exp17_8b_vllm_tuned_512,vLLM Tuned (512),103.313,7.466,64.722,13.174,516.399,1385.374,4.02,0.195,4.512
+exp17_8b_vllm_native_priority,vLLM Priority (2048),102.443,7.995,71.642,5.975,445.477,1401.966,3.64,0.123,4.437
+exp17_8b_vllm_static_admission,Static Adm (Proxy FIFO),101.99,7.876,64.888,3.657,663.461,1412.01,3.652,0.248,4.466
+exp17_8b_vllm_acaas_gateway,Rust ACAAS Gateway,102.307,8.136,67.729,6.043,424.561,1407.094,3.668,0.189,4.498
+exp17_8b_sglang_tightkv,SGLang 0.5.9 (16k KV),99.047,8.859,134.934,3.798,1012.596,2800.048,1.811,0.556,2.106
+exp17_8b_acaas_full,ACAAS Full (Internal),103.26,7.501,43.399,3.084,668.676,1533.073,4.511,0.125,4.763
+exp17_8b_acaas_no_agent_meta,ACAAS No-AgentMeta,102.887,8.261,43.079,2.789,506.216,1521.561,4.627,0.237,4.762
+exp17_8b_acaas_no_tpot_cap,ACAAS No-TpotCap,102.103,8.84,72.007,6.541,442.237,1416.729,3.624,0.136,4.438
+exp17_8b_acaas_no_kv_ttl,ACAAS No-KvTtl,103.247,6.457,43.323,2.797,679.63,1523.619,4.457,0.12,4.761
+exp17_8b_acaas_coalesce_on,ACAAS +Coalesce,102.267,6.459,43.842,2.988,639.43,1533.183,4.492,0.203,4.764
+exp17_8b_acaas_no_starvation,ACAAS No-Starvation,101.923,9.153,43.788,3.213,648.046,1546.984,4.413,0.167,4.733

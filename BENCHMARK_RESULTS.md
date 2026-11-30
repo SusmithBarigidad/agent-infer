@@ -303,3 +303,23 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 | `metadata_free_cold_c16` **Wall / TPOT P50** | `2,695.5 ms` / `51.6 ms` | **`2,688.1 ms` / `50.5 ms`** | `2,697.7 ms` / `50.6 ms` | Zero fallback overhead (`10 µs` Rust proxy P50; fixed `3,536.7 ms` regression via `AsyncScheduler`) |
 
 - **Empirical Capabilities & Pitfalls**: `EXP-16` proves cleanly that (a) external proxies improve queue-level **TTFT** (`-37.9%`) at `10 µs` Rust scheduling cost, (b) internal `--scheduler-cls` plugins control step-level **TPOT** (`-38.6%`), and (c) custom `vLLM 0.34.0` plugins must subclass `AsyncScheduler` (subclassing `Scheduler` regressed TPOT by 53–91% across all workloads in our pre-fix trace), while KV-pool TTL eviction remains gated on upstream `FreeKVCacheBlockQueue` hooks ([vllm_block_pool_ttl.diff](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/vllm_block_pool_ttl.diff)).
+
+---
+
+## 13. Phase 6 Scientifically Controlled Evaluation (`EXP-17`, Physical A40, 12 Configs × 3 Reps)
+
+> **Physical NVIDIA A40 (`gmh2jdsodgo730`, `CA-MTL-1`, `$2.5884` spend including post-run SSH idle hang, terminated & verified `pods=[]`; balance `$4.0813`)**: Frozen-policy evaluation on **`Qwen/Qwen3-8B` (`BF16`)** across 3 arrival rates (`lambda = 1.0, 2.0, 3.5 req/s`, 3 independent reps ± 95% CI), contended SWE-bench DAGs, and tool-pause traces ([phase6_public_traces.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/workloads/phase6_public_traces.json)). All 11 `vLLM` configs used identical `--num-gpu-blocks-override 1024` (`65,536` KV tokens); `SGLang 0.5.9` ran `--max-total-tokens 16384`. Full report & SVGs in [EXP-17](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-17_publication_evaluation.md).
+
+| Configuration (`lambda = 3.5 req/s`, 3 Reps) | Strict Goodput (`req/s` ± CI95) | Std Goodput (`req/s` ± CI95) | Int. Std Goodput | Int. TPOT P95 (ms) | BG E2E P50 (ms) | Contended DAG WCT P50 |
+|---|---|---|---|---|---|---|
+| `vLLM FCFS (2048)` | `3.638 ± 0.128` (`77.0%`) | `4.435 ± 0.274` (`93.9%`) | `1.378` (`88.0%`) | `72.3 ± 6.8` | `1,402.2` | `5,466.9 ± 119.5` |
+| `vLLM Tuned (512)` *(3/5 parity)* | `4.020 ± 0.195` (`84.9%`) | `4.512 ± 0.338` (`95.3%`) | `1.415` (`90.2%`) | `64.7 ± 13.2` | **`1,385.4`** | `5,944.0 ± 179.2` |
+| `vLLM Priority (2048)` | `3.640 ± 0.123` (`77.0%`) | `4.437 ± 0.266` (`93.9%`) | `1.378` (`88.0%`) | `71.6 ± 6.0` | `1,402.0` | `5,303.3 ± 116.2` |
+| `Static Adm (Proxy FIFO)` / `Rust Gateway` | `3.652` / `3.668 req/s` | `4.466` / `4.498` | `1.343` / `1.377` | `64.9` / `67.7` | `1,412` / `1,407` | `6,111` / `6,114` |
+| `SGLang 0.5.9 (16k KV*)` | `1.811 ± 0.556` (`39.2%`) | `2.106 ± 0.549` (`45.7%`) | `0.330` (`21.7%`) | `134.9 ± 3.8` | `2,800.0` | `6,526.9 ± 28.9` |
+| **`ACAAS Full (Internal)`** | **`4.511 ± 0.125`** (`94.6%`) | **`4.763 ± 0.313`** (**`100%`**) | **`1.579`** (**`100%`**) | **`43.4 ± 3.1`** | `1,533.1` | `5,770.6 ± 335.3` |
+| **`ACAAS No-AgentMeta`** *(Priority+SLO)* | **`4.627 ± 0.237`** (`97.1%`) | **`4.762 ± 0.316`** (**`100%`**) | **`1.579`** (**`100%`**) | **`43.1 ± 2.8`** | `1,521.6` | `5,786.6 ± 156.7` |
+| `ACAAS No-TpotCap` *(ablates step cap)* | `3.624 ± 0.136` (`76.6%`) | `4.438 ± 0.272` (`93.9%`) | `1.379` (`88.0%`) | `72.0 ± 6.5` | `1,416.7` | `5,284.9 ± 132.3` |
+| `ACAAS No-Starvation` *(ablates aging)* | `4.413 ± 0.167` (`93.2%`) | `4.733 ± 0.374` (`100%`) | `1.569` (`100%`) | `43.8 ± 3.2` | `1,547.0` | **`4,755.8 ± 265.7`** |
+
+- **Scientific Conclusions**: (1) **Dynamic TPOT step capping (`TPOT_CAP=1`)** is the decisive winning mechanism (`+23.9%` strict goodput vs `vLLM Priority`, `+12.2%` vs static `512` chunk cap, `-40.0%` Int. TPOT P95, non-overlapping 95% CIs); (2) **Agent-specific metadata did NOT beat generic priority+SLO** on `vLLM 0.34.0` (`ACAAS No-AgentMeta` matched `ACAAS Full`, and `kv_ttl_blocks_tagged_total=0`); (3) **Publication verdict**: warrants an **Open-Source Release + Systems Workshop Paper** (multi-model `0.6B/4B`, equal-KV SGLang parity, and >85%-pressure `KV_TTL` verification remain needed for a top-tier full conference paper).

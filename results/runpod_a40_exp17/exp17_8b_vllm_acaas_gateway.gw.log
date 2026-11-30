@@ -1,0 +1,1 @@
+[2m2026-11-30T05:28:52.795137Z[0m [32m INFO[0m [2minference_server[0m[2m:[0m agent-infer server listening on http://127.0.0.1:8080 (backend=vllm-upstream (http://127.0.0.1:8000), model=Qwen/Qwen3-8B)

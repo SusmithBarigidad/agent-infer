@@ -143,18 +143,32 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
                 model_id = str(model_cfg.model)
 
         self.cost_model = HardwareCostModel.for_model_id(model_id)
+        self.enable_coalescing = os.environ.get(
+            "ACAAS_ENABLE_COALESCE",
+            "0" if os.environ.get("ACAAS_VLLM_NATIVE_APC", "0") == "1" else "1",
+        ) != "0"
+        self.enable_tpot_cap = os.environ.get("ACAAS_ENABLE_TPOT_CAP", "1") != "0"
+        self.enable_agent_meta = os.environ.get("ACAAS_ENABLE_AGENT_META", "1") != "0"
+        self.enable_kv_ttl = os.environ.get("ACAAS_ENABLE_KV_TTL", "0") == "1"
+        self.enable_starvation = os.environ.get("ACAAS_ENABLE_STARVATION", "1") != "0"
+
+        cfg = AcaasConfig()
+        if not self.enable_starvation:
+            cfg.max_wait_before_promote_ms = 1_000_000_000
+
         self.acaas_engine = AcaasDecisionEngine(
             policy=SchedulingPolicy.ADAPTIVE_COST_AWARE,
-            cfg=AcaasConfig(),
+            cfg=cfg,
             min_chunk_tokens=64,
         )
         self.block_size = int(getattr(self, "block_size", 16) or 16)
         self.min_shared_tokens = int(os.environ.get("ACAAS_MIN_SHARED_TOKENS", "128"))
-        self.enable_coalescing = os.environ.get("ACAAS_ENABLE_COALESCE", "1") != "0"
 
         self._meta: Dict[str, AgentRequestMeta] = {}
         # leader_req_id -> list[(follower_req_id, follower_req, shared_tokens, joined_s)]
         self._coalesced_followers: Dict[str, List[Tuple[str, Any, int, float]]] = {}
+        self._retain_until_by_block_id: Dict[int, float] = {}
+        self._kv_ttl_hooked: bool = False
         self._last_schedule_t: Optional[float] = None
         self._last_step_counts: Tuple[int, int, int, float] = (0, 0, 0, 0.0)
         self._avg_step_ms_ewma: float = max(10.0, self.cost_model.decode_base_us / 1000.0)
@@ -165,9 +179,58 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
             "deferred_decisions_total": 0,
             "tpot_budget_caps_total": 0,
             "starvation_promotions_total": 0,
+            "kv_ttl_blocks_tagged_total": 0,
+            "kv_ttl_evictions_deferred_total": 0,
             "steps_total": 0,
         }
         self._stats_path = os.environ.get("ACAAS_STATS_PATH")
+        if self.enable_kv_ttl:
+            self._install_kv_ttl_hook()
+
+    def _install_kv_ttl_hook(self) -> None:
+        if self._kv_ttl_hooked:
+            return
+        mgr = getattr(self, "kv_cache_manager", None)
+        pool = getattr(mgr, "block_pool", None) if mgr is not None else None
+        fq = getattr(pool, "free_block_queue", None) if pool is not None else None
+        if fq is None or not hasattr(fq, "popleft") or not hasattr(fq, "append"):
+            return
+
+        orig_popleft = fq.popleft
+        orig_popleft_n = getattr(fq, "popleft_n", None)
+        sched = self
+
+        def _ttl_popleft() -> Any:
+            blk = orig_popleft()
+            kv_pressure = sched._kv_utilization()
+            if kv_pressure < 0.85 and sched._retain_until_by_block_id:
+                now = time.monotonic()
+                skips = 0
+                while skips < 16:
+                    bid = getattr(blk, "block_id", None)
+                    exp = sched._retain_until_by_block_id.get(bid, 0.0) if bid is not None else 0.0
+                    if exp > now and int(getattr(fq, "num_free_blocks", 0) or 0) > 0:
+                        fq.append(blk)
+                        sched._stats["kv_ttl_evictions_deferred_total"] += 1
+                        blk = orig_popleft()
+                        skips += 1
+                    else:
+                        if bid is not None and exp <= now:
+                            sched._retain_until_by_block_id.pop(bid, None)
+                        break
+            bid = getattr(blk, "block_id", None)
+            if bid is not None:
+                sched._retain_until_by_block_id.pop(bid, None)
+            return blk
+
+        fq.popleft = _ttl_popleft
+        if callable(orig_popleft_n):
+            def _ttl_popleft_n(n: int) -> List[Any]:
+                if n <= 0:
+                    return []
+                return [_ttl_popleft() for _ in range(n)]
+            fq.popleft_n = _ttl_popleft_n
+        self._kv_ttl_hooked = True
 
     def add_request(self, request: Any) -> None:
         rid = str(getattr(request, "request_id", id(request)))
@@ -335,14 +398,24 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
                 warm_cache_tokens=warm,
                 uncached_tokens=max(0, prompt_len - warm),
                 request_age_ms=age_ms,
-                critical_path_tokens=meta.critical_path_tokens,
-                pending_descendants=meta.pending_descendants,
-                expected_followup=meta.expected_followup,
-                expected_tool_pause_ms=meta.expected_tool_pause_ms,
+                critical_path_tokens=meta.critical_path_tokens if self.enable_agent_meta else 0,
+                pending_descendants=meta.pending_descendants if self.enable_agent_meta else 0,
+                expected_followup=meta.expected_followup if self.enable_agent_meta else False,
+                expected_tool_pause_ms=(
+                    meta.expected_tool_pause_ms if self.enable_agent_meta else None
+                ),
                 ttft_slo_ms=meta.ttft_slo_ms,
                 tpot_slo_ms=meta.tpot_slo_ms,
                 user_priority=meta.user_priority,
-                has_agent_hints=meta.has_agent_hints,
+                has_agent_hints=(
+                    meta.has_agent_hints
+                    if self.enable_agent_meta
+                    else (
+                        meta.ttft_slo_ms is not None
+                        or meta.tpot_slo_ms is not None
+                        or meta.user_priority != 0
+                    )
+                ),
             )
 
             # In-flight prefix coalescing gate onto active prefilling leaders in `self.running`
@@ -390,7 +463,8 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         prefill_cap_tokens = 0
         try:
             if (
-                orig_budget is not None
+                self.enable_tpot_cap
+                and orig_budget is not None
                 and not any_starv
                 and sys_obs.running_decode_count > 0
                 and sys_obs.min_active_tpot_slo_us is not None
@@ -437,11 +511,38 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
             self.dump_stats(self._stats_path)
         return res
 
+    def _tag_retained_blocks(self, rid: str, meta: AgentRequestMeta) -> None:
+        if not self.enable_kv_ttl or (not meta.expected_followup and not meta.expected_tool_pause_ms):
+            return
+        mgr = getattr(self, "kv_cache_manager", None)
+        getter = getattr(mgr, "get_block_ids", None) if mgr is not None else None
+        if not callable(getter):
+            return
+        ttl_ms = float(meta.expected_tool_pause_ms or 500)
+        ttl_s = max(0.1, min(2.0, ttl_ms / 1000.0))
+        exp = time.monotonic() + ttl_s
+        try:
+            groups = getter(rid)
+        except Exception:
+            return
+        stack = [groups]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, int) and cur > 0:
+                self._retain_until_by_block_id[cur] = exp
+                self._stats["kv_ttl_blocks_tagged_total"] += 1
+            elif isinstance(cur, (list, tuple)):
+                stack.extend(cur)
+
     def finish_requests(self, request_ids: Any, finished_status: Any) -> Any:
         if request_ids is not None:
             rids = [request_ids] if isinstance(request_ids, str) else list(request_ids)
+            if self.enable_kv_ttl:
+                self._install_kv_ttl_hook()
             for rid in rids:
-                self._meta.pop(str(rid), None)
+                meta = self._meta.pop(str(rid), None)
+                if meta is not None:
+                    self._tag_retained_blocks(str(rid), meta)
         if self._stats_path and request_ids is not None:
             self.dump_stats(self._stats_path)
         return super().finish_requests(request_ids, finished_status)
@@ -449,6 +550,13 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
     def dump_stats(self, path: str) -> None:
         try:
             payload = {
+                "toggles": {
+                    "enable_coalescing": self.enable_coalescing,
+                    "enable_tpot_cap": self.enable_tpot_cap,
+                    "enable_agent_meta": self.enable_agent_meta,
+                    "enable_kv_ttl": self.enable_kv_ttl,
+                    "enable_starvation": self.enable_starvation,
+                },
                 "acaas_stats": dict(self._stats),
                 "calibration_scale": self.cost_model.calibration_scale,
                 "observed_steps": self.cost_model.observed_steps,
