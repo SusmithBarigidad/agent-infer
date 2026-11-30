@@ -182,6 +182,8 @@ class AcaasConfig:
     lost_batching_weight: float = 0.25
     kv_defer_threshold: float = 0.82
     kv_coalesce_block_threshold: float = 0.90
+    kv_tpot_relax_start: float = 0.40
+    kv_tpot_relax_full: float = 0.80
     tpot_slo_guard_ratio: float = 0.90
     starvation_horizon_ms: float = 1500.0
     max_wait_before_promote_ms: int = 2000
@@ -420,6 +422,20 @@ class AcaasDecisionEngine:
             recommended_chunk_cap=recommended_chunk_cap,
             action_kind=action_kind,
         )
+
+    def relax_tpot_cap_for_kv_pressure(
+        self,
+        base_cap: int,
+        full_budget: int,
+        effective_kv_pressure: float,
+    ) -> int:
+        if effective_kv_pressure <= self.cfg.kv_tpot_relax_start or base_cap >= full_budget:
+            return base_cap
+        span = max(self.cfg.kv_tpot_relax_full - self.cfg.kv_tpot_relax_start, 0.05)
+        lam = _clamp((effective_kv_pressure - self.cfg.kv_tpot_relax_start) / span, 0.0, 1.0)
+        ceil = full_budget if effective_kv_pressure >= 0.90 else min(full_budget, max(full_budget // 2, 512))
+        blended = int(math.floor((1.0 - lam) * float(base_cap) + lam * float(ceil)))
+        return min(full_budget, max(base_cap, blended))
 
     def compute_retention_bonus(self, req: RequestObservation, sys: SystemObservation) -> int:
         if self.policy in (

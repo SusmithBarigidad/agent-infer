@@ -331,6 +331,47 @@ class VllmPluginSchedulerTests(unittest.TestCase):
         sched.schedule()
         self.assertEqual(sched.waiting[0].request_id, "dag-cp")
 
+    def test_kv_pressure_relaxes_tpot_cap_under_tight_kv_but_not_ample_kv(self):
+        # 1. Ample KV (10% used on 1024 blocks) keeps strict TPOT cap without relaxation
+        sched_amp = TestableAcaasScheduler()
+        sched_amp.block_size = 64
+        sched_amp.kv_cache_manager.block_pool = MockBlockPool(total=1024, free=920)
+        for i in range(4):
+            dec = MockRequest(
+                f"dec-{i}",
+                list(range(10, 210)),
+                num_computed_tokens=205,
+                sampling_params=MockSamplingParams(extra_args={"tpot_slo_ms": 45}),
+            )
+            sched_amp._meta[dec.request_id] = __import__(
+                "integrations.vllm_acaas.acaas_scheduler", fromlist=["_extract_agent_meta"]
+            )._extract_agent_meta(dec)
+            sched_amp.running.append(dec)
+        sched_amp.add_request(MockRequest("bg-cold", list(range(5000, 6536))))
+        sched_amp.schedule()
+        self.assertEqual(sched_amp._stats["kv_relax_steps_total"], 0)
+        self.assertEqual(sched_amp._stats["tpot_budget_caps_total"], 1)
+
+        # 2. Tight KV (65% used on 256 blocks + queued prefill backlog) relaxes TPOT cap upward
+        sched_tight = TestableAcaasScheduler()
+        sched_tight.block_size = 64
+        sched_tight.kv_cache_manager.block_pool = MockBlockPool(total=256, free=90)
+        for i in range(4):
+            dec = MockRequest(
+                f"dec-t-{i}",
+                list(range(10, 210)),
+                num_computed_tokens=205,
+                sampling_params=MockSamplingParams(extra_args={"tpot_slo_ms": 45}),
+            )
+            sched_tight._meta[dec.request_id] = __import__(
+                "integrations.vllm_acaas.acaas_scheduler", fromlist=["_extract_agent_meta"]
+            )._extract_agent_meta(dec)
+            sched_tight.running.append(dec)
+        for j in range(4):
+            sched_tight.add_request(MockRequest(f"bg-{j}", list(range(5000 + j * 2000, 7048 + j * 2000))))
+        sched_tight.schedule()
+        self.assertGreater(sched_tight._stats["kv_relax_steps_total"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

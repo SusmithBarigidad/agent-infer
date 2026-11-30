@@ -74,6 +74,10 @@ pub struct AcaasConfig {
     pub kv_defer_threshold: f64,
     /// KV utilization ceiling above which new in-flight follower coalescing is blocked.
     pub kv_coalesce_block_threshold: f64,
+    /// Effective KV utilization at which tight TPOT prefill caps start relaxing to drain KV residency.
+    pub kv_tpot_relax_start: f64,
+    /// Effective KV utilization at which TPOT prefill caps reach their relaxed draining ceiling.
+    pub kv_tpot_relax_full: f64,
     /// Fraction of active decodes' minimum TPOT SLO used as mixed-step headroom guard.
     pub tpot_slo_guard_ratio: f64,
     /// Monotonic waiting-age horizon (ms) normalizing anti-starvation priority growth.
@@ -104,6 +108,8 @@ impl Default for AcaasConfig {
             lost_batching_weight: 0.25,
             kv_defer_threshold: 0.82,
             kv_coalesce_block_threshold: 0.90,
+            kv_tpot_relax_start: 0.40,
+            kv_tpot_relax_full: 0.80,
             tpot_slo_guard_ratio: 0.90,
             starvation_horizon_ms: 1500.0,
             max_wait_before_promote_ms: 2000,
@@ -466,6 +472,28 @@ impl AcaasDecisionEngine {
         }
     }
 
+    /// Relaxes tight TPOT prefill caps smoothly when effective KV utilization (`kv + backlog`)
+    /// rises so chunked prefills do not prolong KV block residency and trigger TTFT queueing spikes.
+    pub fn relax_tpot_cap_for_kv_pressure(
+        &self,
+        base_cap: usize,
+        full_budget: usize,
+        effective_kv_pressure: f64,
+    ) -> usize {
+        if effective_kv_pressure <= self.cfg.kv_tpot_relax_start || base_cap >= full_budget {
+            return base_cap;
+        }
+        let span = (self.cfg.kv_tpot_relax_full - self.cfg.kv_tpot_relax_start).max(0.05);
+        let lam = ((effective_kv_pressure - self.cfg.kv_tpot_relax_start) / span).clamp(0.0, 1.0);
+        let ceil = if effective_kv_pressure >= 0.90 {
+            full_budget
+        } else {
+            full_budget.min((full_budget / 2).max(512))
+        };
+        let blended = ((1.0 - lam) * (base_cap as f64) + lam * (ceil as f64)).floor() as usize;
+        base_cap.max(blended).min(full_budget)
+    }
+
     /// Computes KV-cache eviction-resistance ticks (`PredictiveKvRetain`) calibrated by tool
     /// pause gap, DAG descendants, and smooth KV memory pressure decay.
     pub fn compute_retention_bonus(
@@ -683,5 +711,18 @@ mod tests {
         let ev2 = engine.evaluate_admission(&aged, &sys, &cost);
         assert!(!ev2.defer);
         assert!(ev2.starvation_promoted);
+    }
+
+    #[test]
+    fn acaas_kv_pressure_relaxes_tpot_cap_smoothly() {
+        let engine = AcaasDecisionEngine::default();
+        // Low KV pressure (<= 0.40) leaves strict TPOT cap untouched.
+        assert_eq!(engine.relax_tpot_cap_for_kv_pressure(128, 2048, 0.15), 128);
+        assert_eq!(engine.relax_tpot_cap_for_kv_pressure(128, 2048, 0.40), 128);
+        // Intermediate pressure interpolates linearly toward ceil=1024 (575 under IEEE-754 floor).
+        assert_eq!(engine.relax_tpot_cap_for_kv_pressure(128, 2048, 0.60), 575);
+        assert_eq!(engine.relax_tpot_cap_for_kv_pressure(128, 2048, 0.80), 1024);
+        // Extreme KV saturation (>= 0.90) lifts ceiling to full_budget to drain memory fast.
+        assert_eq!(engine.relax_tpot_cap_for_kv_pressure(128, 2048, 0.95), 2048);
     }
 }

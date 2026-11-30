@@ -91,6 +91,7 @@ scripts/                   # Benchmark runners (`benchmark_phase6.py`), Pareto &
 | **Phase 5 (`EXP-16`)** | Rust ACAAS Proxy vs Internal `AcaasV1Scheduler` (`vLLM 0.34.0`) | Gateway Int. TTFT **-37.9%**; Internal Int. TPOT **-38.6%** (`0%→25%` SLO); starvation goodput **21.4%→75.0%**; `AsyncScheduler` pitfall diagnosed | [EXP-16](experiments/EXP-16_vllm_acaas_integration.md) |
 | **Phase 6 (`EXP-17`)** | 12-config frozen evaluation (3 reps ± 95% CIs, ablations, SWE-bench/Exgentic) | `ACAAS Full` **`4.511±0.125 req/s`** strict goodput (**+23.9% vs `vLLM Priority`**, **+12.2% vs static `512`**), `-40%` Int. TPOT P95; **H7 rejected** | [EXP-17](experiments/EXP-17_publication_evaluation.md) |
 | **Phase 7A (`EXP-18`)** | Equal-16k KV (`256` blks vs `SGLang`), DAG-safe starvation, `mgr.free()` `KV_TTL` | Equal-16k `vLLM` > `SGLang`; `ACAAS v2` **-49%** Int.\ TPOT P95 (`50.7ms`), **+12.4pp** Int.\ Strict & **+20.0pp** Int.\ Std SLO, **4.67×** `tool_pause` APC (`17.99%`), `KV_TTL` `3,274` blocks tagged; tight-KV TTFT boundary & negative pinning tradeoff documented | [EXP-18](experiments/EXP-18_equal_kv_and_multimodel_validation.md) |
+| **Phase 8 (`EXP-19`)** | KV-pressure-relaxed TPOT cap (`ACAAS v3`) + multi-model (`Qwen3-8B` & `Qwen3-4B`) | `8B 16k`: **#1 strict goodput (`2.567 req/s`, `57.4%`)**, Int.\ Strict SLO **`41.2%` (`2.19×` Priority)**, `int_ttft50` halved (`741.6→370.5ms`), `starv -4.9×`; `65k` zero regression (`kv_relax=0`, `95.2%`); `4B` TPOT95 `-12.5%..-20.7%` | [EXP-19](experiments/EXP-19_kv_relaxation_and_multimodel_validation.md) |
 
 ---
 

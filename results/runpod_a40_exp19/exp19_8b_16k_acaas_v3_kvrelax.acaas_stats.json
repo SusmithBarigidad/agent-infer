@@ -1,0 +1,25 @@
+{
+  "toggles": {
+    "enable_coalescing": false,
+    "enable_tpot_cap": true,
+    "enable_agent_meta": true,
+    "enable_kv_ttl": false,
+    "enable_starvation": true,
+    "enable_kv_relax": true
+  },
+  "acaas_stats": {
+    "coalesced_requests_total": 0,
+    "coalesced_tokens_saved_total": 0,
+    "coalesce_failovers_total": 0,
+    "deferred_decisions_total": 196,
+    "tpot_budget_caps_total": 2600,
+    "kv_relax_steps_total": 985,
+    "starvation_promotions_total": 515,
+    "kv_ttl_blocks_tagged_total": 0,
+    "kv_ttl_evictions_deferred_total": 0,
+    "steps_total": 3350
+  },
+  "calibration_scale": 0.8763549317721795,
+  "observed_steps": 3285,
+  "avg_step_ms_ewma": 30.91371681865174
+}

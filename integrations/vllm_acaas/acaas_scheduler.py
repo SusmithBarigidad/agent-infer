@@ -152,8 +152,11 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         self.enable_kv_ttl = os.environ.get("ACAAS_ENABLE_KV_TTL", "0") == "1"
         self.kv_ttl_pressure_limit = float(os.environ.get("ACAAS_KV_TTL_PRESSURE_LIMIT", "0.90"))
         self.enable_starvation = os.environ.get("ACAAS_ENABLE_STARVATION", "1") != "0"
+        self.enable_kv_relax = os.environ.get("ACAAS_ENABLE_KV_RELAX", "1") != "0"
 
         cfg = AcaasConfig()
+        cfg.kv_tpot_relax_start = float(os.environ.get("ACAAS_KV_RELAX_START", "0.40"))
+        cfg.kv_tpot_relax_full = float(os.environ.get("ACAAS_KV_RELAX_FULL", "0.80"))
         if not self.enable_starvation:
             cfg.max_wait_before_promote_ms = 1_000_000_000
 
@@ -179,6 +182,7 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
             "coalesce_failovers_total": 0,
             "deferred_decisions_total": 0,
             "tpot_budget_caps_total": 0,
+            "kv_relax_steps_total": 0,
             "starvation_promotions_total": 0,
             "kv_ttl_blocks_tagged_total": 0,
             "kv_ttl_evictions_deferred_total": 0,
@@ -265,6 +269,16 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         if isinstance(usage, (int, float)):
             return float(max(0.0, min(1.0, usage)))
         return 0.0
+
+    def _effective_kv_pressure(self, sys_obs: SystemObservation) -> float:
+        mgr = getattr(self, "kv_cache_manager", None)
+        pool = getattr(mgr, "block_pool", None) if mgr is not None else None
+        total_blocks = float(getattr(pool, "num_gpu_blocks", 0) or 0) if pool is not None else 0.0
+        total_kv_tokens = total_blocks * float(max(self.block_size, 1))
+        if total_kv_tokens > 0.0:
+            backlog_frac = 0.5 * float(sys_obs.queued_prefill_tokens) / total_kv_tokens
+            return min(1.0, max(sys_obs.kv_memory_pressure, sys_obs.kv_memory_pressure + backlog_frac))
+        return sys_obs.kv_memory_pressure
 
     def _warm_prefix_tokens(self, req: Any) -> int:
         mgr = getattr(self, "kv_cache_manager", None)
@@ -497,7 +511,15 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
                         self.acaas_engine.min_chunk_tokens,
                     )
                 if bg_starv:
-                    cap = max(cap, self.acaas_engine.min_chunk_tokens)
+                    cap = max(cap, min(int(orig_budget), max(self.acaas_engine.min_chunk_tokens, 256)))
+                if self.enable_kv_relax:
+                    eff_kv = self._effective_kv_pressure(sys_obs)
+                    relaxed = self.acaas_engine.relax_tpot_cap_for_kv_pressure(
+                        cap, int(orig_budget), eff_kv
+                    )
+                    if relaxed > cap:
+                        self._stats["kv_relax_steps_total"] += 1
+                        cap = relaxed
                 effective_budget = max(sys_obs.running_decode_count, 1) + cap
                 if cap >= 0 and effective_budget < orig_budget:
                     setattr(self, budget_attr, effective_budget)
@@ -520,6 +542,9 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         if self._last_schedule_t is not None:
             step_us = int((time.monotonic() - self._last_schedule_t) * 1e6)
             pt, dec, kv, occ = self._last_step_counts
+            actual_sched = getattr(scheduler_output, "total_num_scheduled_tokens", None)
+            if isinstance(actual_sched, int):
+                pt = max(0, actual_sched - dec)
             self.cost_model.observe_step(pt, dec, kv, occ, step_us)
             if step_us > 50:
                 self._avg_step_ms_ewma = max(
@@ -575,6 +600,7 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
                     "enable_agent_meta": self.enable_agent_meta,
                     "enable_kv_ttl": self.enable_kv_ttl,
                     "enable_starvation": self.enable_starvation,
+                    "enable_kv_relax": self.enable_kv_relax,
                 },
                 "acaas_stats": dict(self._stats),
                 "calibration_scale": self.cost_model.calibration_scale,

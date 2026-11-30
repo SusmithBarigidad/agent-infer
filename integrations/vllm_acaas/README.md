@@ -33,6 +33,9 @@ Send optional SLO/agent hints via OpenAI `vllm_xargs` (e.g. `{"tpot_slo_ms": 45,
 | `ACAAS_ENABLE_KV_TTL` | `0` | Protect freed blocks during moderate KV utilization (`< ACAAS_KV_TTL_PRESSURE_LIMIT`) across tool pauses |
 | `ACAAS_KV_TTL_PRESSURE_LIMIT` | `0.90` | Pressure cutoff above which TTL immediately yields to FIFO/LRU eviction |
 | `ACAAS_ENABLE_STARVATION` | `1` | Bounded age promotion (`bg` starvation capped to avoid leapfrogging active DAG nodes) |
+| `ACAAS_ENABLE_KV_RELAX` | `1` | Smoothly relax aggressive TPOT prefill caps when effective KV pressure is high |
+| `ACAAS_KV_RELAX_START` | `0.40` | Effective KV pressure (`kv + queued backlog`) at which cap relaxation starts |
+| `ACAAS_KV_RELAX_FULL` | `0.80` | Effective KV pressure at which cap reaches its draining ceiling |
 | `ACAAS_STATS_PATH` | *(unset)* | Periodic JSON dump of live scheduler counters and online calibration scale |
 
 ## Important Upstream Notes

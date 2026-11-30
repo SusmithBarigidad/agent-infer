@@ -339,3 +339,19 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 | `SGLang 0.5.9 (16k)` | `1.918 ± 0.272` (41.8%) / `2.338 ± 0.296` (51.0%) | `8.8%` / `17.5%` | `82.0` / `136.0 ± 15.1` | `269.2` | `0.00%` / `2,976.8` | `6,519.6 ± 20.3` | `5/5` |
 
 - **Key Findings**: (1) Under equal `16k` KV, `vLLM FCFS` outperforms `SGLang 0.5.9` on strict/standard goodput (`53.0%/71.7%` vs `41.8%/51.0%`) and Int.\ TPOT P95; (2) `ACAAS v2` cleanly identifies its **operating-regime boundary** — under severe 16k memory scarcity (`4.00×` max 4k concurrency), firing `3,330` tight TPOT caps still slashes **Int.\ TPOT P95 `-49.0%`** (`99.4 -> 50.7 ms`), lifts **Int.\ Strict (`18.8% -> 31.2%`) and Std (`47.5% -> 66.2%`) SLO**, and lifts `tool_pause` APC `4.67×` (`3.85% -> 17.99%`), **but** prolonged prefill residency raises `int_ttft50` (`224 -> 742 ms`) and lowers aggregate throughput (`98.4 -> 88.8 tok/s`); (3) `KVCacheManager.free()` wrapping actively tagged **`3,274` blocks** and deferred **`461` evictions**, yet under extreme 16k starvation retaining cooled blocks slightly reduced `tool_pause` APC (`17.99% -> 15.14%`).
+
+---
+
+## 15. Phase 8 KV-Pressure Relaxation & Multi-Model Validation (`EXP-19`, Physical A40, `8B` + `4B`)
+
+> **Physical NVIDIA A40 (`3kw15x894e12gk`, `EU-SE-1`, `$0.5161` spend, terminated cleanly & verified `pods=[]`; final balance `$1.7907`)**: Evaluated `ACAAS v3` (KV-pressure-aware TPOT-cap relaxation + `total_num_scheduled_tokens` calibration fix) across both **`Qwen/Qwen3-8B`** (`16k` and `65k` KV) and **`Qwen/Qwen3-4B`** (`65k` and `16k` KV, `λ = 2.0, 3.5, 5.5`), achieving **`5/5` exact greedy parity** on all 6 runs. Full report & SVGs in [EXP-19](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-19_kv_relaxation_and_multimodel_validation.md).
+
+| Model / KV | Config (`λ = 3.5` unless noted) | Strict Goodput (`req/s`) | Int.\ Strict / Std % | Int.\ TPOT P50 / P95 (`ms`) | Int.\ TTFT P50 (`ms`) | `kv_relax` / `starv` | DAG WCT P50 (`ms`) |
+|---|---|---:|---:|---:|---:|---|---:|
+| `8B` / `16k` | `vLLM FCFS` (`EXP-18`) | `2.436 ± 0.099` (`53.0%`) | `18.8% / 47.5%` | `61.0 / 99.4 ± 8.0` | `224.3` | — | `6,294.6` |
+| `8B` / `16k` | `ACAAS v2 Unrelaxed` (`EXP-18`) | `2.044 ± 0.404` (`49.4%`) | `31.2% / 66.2%` | **`41.3 / 50.7 ± 2.1`** | `741.6` | `0` / `2,507` | `6,851.8` |
+| `8B` / `16k` | **`ACAAS v3 KV-Relax` (`EXP-19`)** | **`2.567 ± 0.247`** (**`57.4%`**) | **`41.2%`** `/ 51.2%` | `48.2 / 102.8 ± 3.3` | **`370.5`** | **`985` / `515`** | **`6,080.5`** |
+| `8B` / `65k` | **`ACAAS v3 KV-Relax` (`EXP-19`)** | **`4.486 ± 0.689`** (**`95.2%`**) | `90.0% / 100.0%` | `36.3 /` **`41.5 ± 0.2`** | `306.1` | **`0`** / `943` | `5,420.5` |
+| `4B` / `65k` | `vLLM Priority` / **`ACAAS v3`** (`λ=5.5`) | `6.834` / **`6.846`** (`100%`) | `100% / 100%` | TPOT95 `34.3` / **`30.6`** | `78.2` / **`74.8`** | `0` / `79` | `3,056.8` / `3,142.2` |
+| `4B` / `16k` | `vLLM Priority` / **`ACAAS v3`** (`λ=3.5`) | `4.776` / `4.760` (`100%`) | `100% / 100%` | TPOT95 `39.1` / **`31.0`** | `94.1` / `118.4` | **`1,423`** / `34` | `3,439.7` / **`3,396.9`** |
+| `4B` / `16k` | `vLLM Priority` / **`ACAAS v3`** (`λ=5.5`) | `5.382` / `5.382` (`80.8%`) | `63.5%` / **`67.0%`** Int.\ Strict | TPOT50 `31.0` / **`28.2`** | `120.4` / `171.7` | **`1,423`** / `34` | `—` |
