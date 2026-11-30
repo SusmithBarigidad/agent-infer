@@ -2044,7 +2044,26 @@ mod tests {
             use_sliding_window: false,
             hidden_act: Activation::Silu,
         };
-        let tensors = build_deterministic_qwen3_tensors(&cfg, &dev, DType::BF16).unwrap();
+        // Center BF16 weights around 0.0 so logits spread realistically without 1-ULP saturation.
+        let mut tensors = std::collections::HashMap::new();
+        for (name, tensor) in build_deterministic_qwen3_tensors(&cfg, &dev, DType::F32).unwrap() {
+            if name.ends_with("weight") && !name.contains("norm") {
+                let centered = (tensor * 2.0)
+                    .and_then(|t| {
+                        let shift = if name.contains("embed_tokens") {
+                            0.05
+                        } else {
+                            0.04
+                        };
+                        t + shift
+                    })
+                    .and_then(|t| t.to_dtype(DType::BF16))
+                    .unwrap();
+                tensors.insert(name, centered);
+            } else {
+                tensors.insert(name, tensor.to_dtype(DType::BF16).unwrap());
+            }
+        }
         let ref_exec = PagedCandleQwen3Executor::from_varbuilder(
             CandleDeviceKind::Cuda,
             dev.clone(),
@@ -2057,6 +2076,40 @@ mod tests {
             PagedExecutorOptConfig {
                 enable_fused_projections: false,
                 enable_cuda_paged_attn: false,
+                enable_cuda_graphs: false,
+                use_flashinfer: false,
+            },
+        )
+        .unwrap();
+        let fused_only_exec = PagedCandleQwen3Executor::from_varbuilder(
+            CandleDeviceKind::Cuda,
+            dev.clone(),
+            DType::BF16,
+            "hd128-fused".into(),
+            &cfg,
+            VarBuilder::from_tensors(tensors.clone(), DType::BF16, &dev),
+            64,
+            16,
+            PagedExecutorOptConfig {
+                enable_fused_projections: true,
+                enable_cuda_paged_attn: false,
+                enable_cuda_graphs: false,
+                use_flashinfer: false,
+            },
+        )
+        .unwrap();
+        let paged_nofused_exec = PagedCandleQwen3Executor::from_varbuilder(
+            CandleDeviceKind::Cuda,
+            dev.clone(),
+            DType::BF16,
+            "hd128-paged-nofused".into(),
+            &cfg,
+            VarBuilder::from_tensors(tensors.clone(), DType::BF16, &dev),
+            64,
+            16,
+            PagedExecutorOptConfig {
+                enable_fused_projections: false,
+                enable_cuda_paged_attn: true,
                 enable_cuda_graphs: false,
                 use_flashinfer: false,
             },
@@ -2109,9 +2162,26 @@ mod tests {
             ],
         };
         let r1 = ref_exec.execute_step(&step1).unwrap();
+        let f1 = fused_only_exec.execute_step(&step1).unwrap();
+        let p1 = paged_nofused_exec.execute_step(&step1).unwrap();
         let o1 = opt_exec.execute_step(&step1).unwrap();
-        assert_eq!(o1.seq_outputs[0].sampled_token, r1.seq_outputs[0].sampled_token);
-        assert_eq!(o1.seq_outputs[1].sampled_token, r1.seq_outputs[1].sampled_token);
+        let r1_after = ref_exec.execute_step(&step1).unwrap();
+        assert_eq!(
+            r1_after.seq_outputs[0].sampled_token,
+            r1.seq_outputs[0].sampled_token,
+            "ref[0] changed after opt init"
+        );
+        assert_eq!(
+            r1_after.seq_outputs[1].sampled_token,
+            r1.seq_outputs[1].sampled_token,
+            "ref[1] changed after opt init"
+        );
+        assert_eq!(f1.seq_outputs[0].sampled_token, r1.seq_outputs[0].sampled_token, "fused_only long mismatch");
+        assert_eq!(f1.seq_outputs[1].sampled_token, r1.seq_outputs[1].sampled_token, "fused_only short mismatch");
+        assert_eq!(p1.seq_outputs[0].sampled_token, r1.seq_outputs[0].sampled_token, "paged_nofused long mismatch");
+        assert_eq!(p1.seq_outputs[1].sampled_token, r1.seq_outputs[1].sampled_token, "paged_nofused short mismatch");
+        assert_eq!(o1.seq_outputs[0].sampled_token, r1.seq_outputs[0].sampled_token, "opt long mismatch");
+        assert_eq!(o1.seq_outputs[1].sampled_token, r1.seq_outputs[1].sampled_token, "opt short mismatch");
 
         let mut tok0 = o1.seq_outputs[0].sampled_token.unwrap();
         let mut tok1 = o1.seq_outputs[1].sampled_token.unwrap();
@@ -2153,6 +2223,291 @@ mod tests {
             assert_eq!(oo.seq_outputs[1].sampled_token, rr.seq_outputs[1].sampled_token);
             tok0 = oo.seq_outputs[0].sampled_token.unwrap();
             tok1 = oo.seq_outputs[1].sampled_token.unwrap();
+        }
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    fn test_paged_kernels_bf16_hd128_direct() {
+        fn ref_rope_neox(x: &[f32], cos: &[f32], sin: &[f32], pos: usize, head_dim: usize) -> Vec<f32> {
+            let half = head_dim / 2;
+            let mut out = vec![0.0f32; head_dim];
+            for d in 0..half {
+                let c = cos[pos * half + d];
+                let s = sin[pos * half + d];
+                let x0 = x[d];
+                let x1 = x[half + d];
+                out[d] = x0 * c - x1 * s;
+                out[half + d] = x0 * s + x1 * c;
+            }
+            out
+        }
+
+        fn ref_attn(
+            q_vec: &[f32],
+            k_vecs: &[Vec<f32>],
+            v_vecs: &[Vec<f32>],
+            scale: f32,
+        ) -> Vec<f32> {
+            let hd = q_vec.len();
+            let mut scores: Vec<f32> = k_vecs
+                .iter()
+                .map(|k| q_vec.iter().zip(k).map(|(a, b)| a * b).sum::<f32>() * scale)
+                .collect();
+            let m = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let mut sum = 0.0f32;
+            for s in &mut scores {
+                *s = (*s - m).exp();
+                sum += *s;
+            }
+            let mut out = vec![0.0f32; hd];
+            for (w, v) in scores.iter().zip(v_vecs) {
+                let p = w / sum;
+                for d in 0..hd {
+                    out[d] += p * v[d];
+                }
+            }
+            out
+        }
+
+        let dev = CandleDeviceKind::Cuda.into_device().unwrap();
+        let num_q_heads = 4usize;
+        let num_kv_heads = 2usize;
+        let kv_groups = num_q_heads / num_kv_heads;
+        let head_dim = 128usize;
+        let block_size = 16usize;
+        let num_blocks = 4usize;
+        let half_d = head_dim / 2;
+        let max_pos = 64usize;
+
+        for dtype in [DType::F32, DType::BF16] {
+            let mut cos_host = vec![0.0f32; max_pos * half_d];
+            let mut sin_host = vec![0.0f32; max_pos * half_d];
+            for pos in 0..max_pos {
+                for d in 0..half_d {
+                    let ang = (pos as f32) / 10000.0f32.powf((2 * d) as f32 / head_dim as f32);
+                    cos_host[pos * half_d + d] = ang.cos();
+                    sin_host[pos * half_d + d] = ang.sin();
+                }
+            }
+            let cos_t = Tensor::from_vec(cos_host.clone(), (max_pos, half_d), &dev)
+                .unwrap()
+                .to_dtype(dtype)
+                .unwrap();
+            let sin_t = Tensor::from_vec(sin_host.clone(), (max_pos, half_d), &dev)
+                .unwrap()
+                .to_dtype(dtype)
+                .unwrap();
+
+            // Populate 20 tokens across blocks 0 (0..16) and 2 (16..20) + 4 prefill tokens at q_start=20..24 in block 3
+            let total_tokens = 24usize;
+            let mut q_host = Vec::with_capacity(total_tokens * num_q_heads * head_dim);
+            let mut k_host = Vec::with_capacity(total_tokens * num_kv_heads * head_dim);
+            let mut v_host = Vec::with_capacity(total_tokens * num_kv_heads * head_dim);
+            for t in 0..total_tokens {
+                for h in 0..num_q_heads {
+                    for d in 0..head_dim {
+                        q_host.push((((t * 17 + h * 31 + d * 7) % 97) as f32 - 48.0) * 0.03);
+                    }
+                }
+                for h in 0..num_kv_heads {
+                    for d in 0..head_dim {
+                        k_host.push((((t * 13 + h * 29 + d * 11) % 89) as f32 - 44.0) * 0.03);
+                        v_host.push((((t * 19 + h * 23 + d * 5) % 83) as f32 - 41.0) * 0.03);
+                    }
+                }
+            }
+            let q_dev = Tensor::from_vec(q_host.clone(), (total_tokens, num_q_heads, head_dim), &dev)
+                .unwrap()
+                .to_dtype(dtype)
+                .unwrap();
+            let k_dev = Tensor::from_vec(k_host.clone(), (total_tokens, num_kv_heads, head_dim), &dev)
+                .unwrap()
+                .to_dtype(dtype)
+                .unwrap();
+            let v_dev = Tensor::from_vec(v_host.clone(), (total_tokens, num_kv_heads * head_dim), &dev)
+                .unwrap()
+                .to_dtype(dtype)
+                .unwrap();
+            let k_pool = Tensor::zeros((num_blocks, num_kv_heads, block_size, head_dim), dtype, &dev).unwrap();
+            let v_pool = Tensor::zeros((num_blocks, num_kv_heads, block_size, head_dim), dtype, &dev).unwrap();
+
+            // Tokens 0..16 -> blk 0 (pos 0..16), 16..20 -> blk 2 slots 0..4 (pos 16..20), 20..24 -> blk 3 slots 0..4 (pos 0..4)
+            let mut pos_host = Vec::with_capacity(total_tokens);
+            let mut slot_host = Vec::with_capacity(total_tokens);
+            for t in 0..16usize {
+                pos_host.push(t as u32);
+                slot_host.push(t as i32);
+            }
+            for t in 0..4usize {
+                pos_host.push((16 + t) as u32);
+                slot_host.push((2 * block_size + t) as i32);
+            }
+            for t in 0..4usize {
+                pos_host.push(t as u32);
+                slot_host.push((3 * block_size + t) as i32);
+            }
+            let pos_dev = Tensor::from_vec(pos_host.clone(), total_tokens, &dev).unwrap();
+            let slot_dev = Tensor::from_vec(slot_host.clone(), total_tokens, &dev).unwrap();
+
+            cuda_ffi::ops::batched_rope_and_kv_write(
+                &q_dev,
+                &k_dev,
+                &v_dev,
+                &cos_t,
+                &sin_t,
+                &pos_dev,
+                &slot_dev,
+                &k_pool,
+                &v_pool,
+                total_tokens,
+                num_q_heads,
+                num_kv_heads,
+                head_dim,
+                block_size,
+                num_kv_heads * head_dim,
+            )
+            .unwrap();
+
+            let q_rot_gpu = q_dev.to_dtype(DType::F32).unwrap().to_vec3::<f32>().unwrap();
+            let k_rot_gpu = k_dev.to_dtype(DType::F32).unwrap().to_vec3::<f32>().unwrap();
+            let k_pool_cpu = k_pool.to_dtype(DType::F32).unwrap().flatten_all().unwrap().to_vec1::<f32>().unwrap();
+            let v_pool_cpu = v_pool.to_dtype(DType::F32).unwrap().flatten_all().unwrap().to_vec1::<f32>().unwrap();
+
+            let mut rope_max_diff = 0.0f32;
+            let mut kv_max_diff = 0.0f32;
+            for t in 0..total_tokens {
+                let p = pos_host[t] as usize;
+                let s = slot_host[t] as usize;
+                let blk = s / block_size;
+                let off = s % block_size;
+                for h in 0..num_q_heads {
+                    let base = (t * num_q_heads + h) * head_dim;
+                    let q_ref = ref_rope_neox(&q_host[base..base + head_dim], &cos_host, &sin_host, p, head_dim);
+                    for d in 0..head_dim {
+                        rope_max_diff = rope_max_diff.max((q_rot_gpu[t][h][d] - q_ref[d]).abs());
+                    }
+                }
+                for h in 0..num_kv_heads {
+                    let base = (t * num_kv_heads + h) * head_dim;
+                    let k_ref = ref_rope_neox(&k_host[base..base + head_dim], &cos_host, &sin_host, p, head_dim);
+                    let pbase = (((blk * num_kv_heads + h) * block_size + off) * head_dim) as usize;
+                    for d in 0..head_dim {
+                        rope_max_diff = rope_max_diff.max((k_rot_gpu[t][h][d] - k_ref[d]).abs());
+                        kv_max_diff = kv_max_diff.max((k_pool_cpu[pbase + d] - k_ref[d]).abs());
+                        kv_max_diff = kv_max_diff.max((v_pool_cpu[pbase + d] - v_host[base + d]).abs());
+                    }
+                }
+            }
+            let tol = if dtype == DType::BF16 { 0.02 } else { 1e-4 };
+            assert!(
+                rope_max_diff < tol && kv_max_diff < tol,
+                "{dtype:?} rope/kv diff exceeded tol: rope={rope_max_diff} kv={kv_max_diff}"
+            );
+
+            // (b) Paged prefill attention on q[20..24] against blk 3
+            let scale = 1.0f32 / (head_dim as f32).sqrt();
+            let prefill_out = Tensor::zeros((total_tokens, num_q_heads, head_dim), dtype, &dev).unwrap();
+            let pqs = Tensor::from_vec(vec![20i32], 1, &dev).unwrap();
+            let pql = Tensor::from_vec(vec![4i32], 1, &dev).unwrap();
+            let ppo = Tensor::from_vec(vec![0i32], 1, &dev).unwrap();
+            let pbt = Tensor::from_vec(vec![3u32], 1, &dev).unwrap();
+            cuda_ffi::ops::paged_prefill_attention(
+                &q_dev,
+                &k_pool,
+                &v_pool,
+                &pqs,
+                &pql,
+                &ppo,
+                &pbt,
+                &prefill_out,
+                1,
+                4,
+                num_q_heads,
+                num_kv_heads,
+                head_dim,
+                block_size,
+                1,
+                scale,
+            )
+            .unwrap();
+            let prefill_gpu = prefill_out.to_dtype(DType::F32).unwrap().to_vec3::<f32>().unwrap();
+            let mut prefill_max_diff = 0.0f32;
+            for q_rel in 0..4usize {
+                for h in 0..num_q_heads {
+                    let kv_h = h / kv_groups;
+                    let mut ks = Vec::new();
+                    let mut vs = Vec::new();
+                    for kt in 0..=q_rel {
+                        let pbase = (((3 * num_kv_heads + kv_h) * block_size + kt) * head_dim) as usize;
+                        ks.push(k_pool_cpu[pbase..pbase + head_dim].to_vec());
+                        vs.push(v_pool_cpu[pbase..pbase + head_dim].to_vec());
+                    }
+                    let cref = ref_attn(&q_rot_gpu[20 + q_rel][h], &ks, &vs, scale);
+                    for d in 0..head_dim {
+                        prefill_max_diff = prefill_max_diff.max((prefill_gpu[20 + q_rel][h][d] - cref[d]).abs());
+                    }
+                }
+            }
+            assert!(
+                prefill_max_diff < tol,
+                "{dtype:?} paged_prefill max_diff={prefill_max_diff} >= {tol}"
+            );
+
+            // (c) Paged decode attention on q[19] with ctx_len=20, block_table=[0, 2], splits=1 and splits=8
+            for num_splits in [1usize, 8usize] {
+                let dec_out = Tensor::zeros((total_tokens, num_q_heads, head_dim), dtype, &dev).unwrap();
+                let d_idx = Tensor::from_vec(vec![19u32], 1, &dev).unwrap();
+                let d_bt = Tensor::from_vec(vec![0u32, 2u32], 2, &dev).unwrap();
+                let d_cl = Tensor::from_vec(vec![20i32], 1, &dev).unwrap();
+                let cap = num_q_heads * num_splits;
+                let po = Tensor::zeros(cap * head_dim, DType::F32, &dev).unwrap();
+                let pm = Tensor::zeros(cap, DType::F32, &dev).unwrap();
+                let pl = Tensor::zeros(cap, DType::F32, &dev).unwrap();
+                cuda_ffi::ops::paged_decode_attention(
+                    &q_dev,
+                    &k_pool,
+                    &v_pool,
+                    &d_idx,
+                    &d_bt,
+                    &d_cl,
+                    &po,
+                    &pm,
+                    &pl,
+                    &dec_out,
+                    1,
+                    num_q_heads,
+                    num_kv_heads,
+                    head_dim,
+                    block_size,
+                    2,
+                    num_splits,
+                    scale,
+                )
+                .unwrap();
+                let dec_gpu = dec_out.to_dtype(DType::F32).unwrap().to_vec3::<f32>().unwrap();
+                let mut dec_max_diff = 0.0f32;
+                for h in 0..num_q_heads {
+                    let kv_h = h / kv_groups;
+                    let mut ks = Vec::new();
+                    let mut vs = Vec::new();
+                    for kt in 0..20usize {
+                        let blk = if kt < 16 { 0 } else { 2 };
+                        let off = kt % block_size;
+                        let pbase = (((blk * num_kv_heads + kv_h) * block_size + off) * head_dim) as usize;
+                        ks.push(k_pool_cpu[pbase..pbase + head_dim].to_vec());
+                        vs.push(v_pool_cpu[pbase..pbase + head_dim].to_vec());
+                    }
+                    let cref = ref_attn(&q_rot_gpu[19][h], &ks, &vs, scale);
+                    for d in 0..head_dim {
+                        dec_max_diff = dec_max_diff.max((dec_gpu[19][h][d] - cref[d]).abs());
+                    }
+                }
+                assert!(
+                    dec_max_diff < tol,
+                    "{dtype:?} paged_decode(splits={num_splits}) max_diff={dec_max_diff} >= {tol}"
+                );
+            }
         }
     }
 }

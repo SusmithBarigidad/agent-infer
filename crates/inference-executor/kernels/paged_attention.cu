@@ -38,7 +38,7 @@ __device__ __forceinline__ float warp_reduce_sum(float val) {
     return val;
 }
 
-__device__ __forceinline__ float block_reduce_sum(float val, float* shmem) {
+__device__ __forceinline__ float block_reduce_sum(float val, volatile float* shmem) {
     const int tid = threadIdx.x;
     const int warp_id = tid >> 5;
     const int lane_id = tid & 31;
@@ -50,17 +50,17 @@ __device__ __forceinline__ float block_reduce_sum(float val, float* shmem) {
     }
     __syncthreads();
 
-    if (tid == 0) {
-        float total = 0.0f;
-        for (int w = 0; w < num_warps; ++w) {
-            total += shmem[w];
+    if (warp_id == 0) {
+        float wsum = (lane_id < num_warps) ? shmem[lane_id] : 0.0f;
+        wsum = warp_reduce_sum(wsum);
+        if (lane_id == 0) {
+            shmem[15] = wsum;
         }
-        shmem[0] = total;
     }
     __syncthreads();
-    const float res = shmem[0];
-    // Prevent faster warps (e.g., warp 0) from overwriting shmem[0..num_warps] on the next
-    // KV loop iteration before slower warps have finished reading `shmem[0]`.
+    const float res = shmem[15];
+    // Prevent faster warps from overwriting shmem on the next KV loop iteration
+    // before slower warps have finished reading `shmem[15]`.
     __syncthreads();
     return res;
 }
@@ -170,7 +170,7 @@ __device__ __forceinline__ void online_softmax_kv_loop(
     const T* __restrict__ v_pool,
     int32_t kv_start,
     int32_t kv_end,
-    float* __restrict__ shmem,
+    volatile float* __restrict__ shmem,
     float& m_acc,
     float& l_acc,
     float& o_reg0,
@@ -200,14 +200,21 @@ __device__ __forceinline__ void online_softmax_kv_loop(
         }
 
         const float score = block_reduce_sum(partial, shmem);
-        const float m_new = fmaxf(m_acc, score);
-        const float alpha = __expf(m_acc - m_new);
-        const float p = __expf(score - m_new);
+        if (t == kv_start) {
+            m_acc = score;
+            l_acc = 1.0f;
+            o_reg0 = v0;
+            o_reg1 = v1;
+        } else {
+            const float m_new = fmaxf(m_acc, score);
+            const float alpha = __expf(m_acc - m_new);
+            const float p = __expf(score - m_new);
 
-        o_reg0 = o_reg0 * alpha + p * v0;
-        o_reg1 = o_reg1 * alpha + p * v1;
-        l_acc = l_acc * alpha + p;
-        m_acc = m_new;
+            o_reg0 = o_reg0 * alpha + p * v0;
+            o_reg1 = o_reg1 * alpha + p * v1;
+            l_acc = l_acc * alpha + p;
+            m_acc = m_new;
+        }
     }
 }
 
@@ -239,7 +246,7 @@ __global__ void paged_decode_splitk_kernel(
     const int32_t stride_d = (int32_t)blockDim.x;
     if (b >= num_decode || q_h >= num_q_heads || split >= num_splits) return;
 
-    __shared__ float shmem[16];
+    __shared__ volatile float shmem[16];
     const int32_t ctx_len = context_lens[b];
     const uint32_t tok_idx = decode_token_indices[b];
 
@@ -386,7 +393,7 @@ __global__ void paged_prefill_varlen_kernel(
     const int32_t q_len = prefill_q_lens[p];
     if (q_rel >= q_len) return;
 
-    __shared__ float shmem[16];
+    __shared__ volatile float shmem[16];
     const int32_t tok_idx = prefill_q_starts[p] + q_rel;
     const int32_t kv_end = prefill_pos_offsets[p] + q_rel + 1;
     const int32_t kv_h = q_h / (num_q_heads / num_kv_heads);

@@ -371,12 +371,15 @@ impl ModelExecutor for CandleExecutor {
 }
 
 pub(crate) fn sample_from_logits(logits: &[f32], _temperature: f32) -> u32 {
-    logits
-        .iter()
-        .enumerate()
-        .max_by(|(_, a), (_, b)| a.total_cmp(b))
-        .map(|(i, _)| i as u32)
-        .unwrap_or(0)
+    let mut best_idx = 0usize;
+    let mut best_val = f32::NEG_INFINITY;
+    for (i, &v) in logits.iter().enumerate() {
+        if v > best_val {
+            best_val = v;
+            best_idx = i;
+        }
+    }
+    best_idx as u32
 }
 
 pub(crate) fn tiny_qwen3_config(vocab_size: usize) -> Qwen3Config {
