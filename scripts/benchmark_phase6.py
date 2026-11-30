@@ -617,10 +617,14 @@ async def run_all(args: argparse.Namespace) -> Dict[str, Any]:
         suite = args.suite
         reps = args.reps
 
-        # SUITE: pareto_controlled (3-Rate Open-Loop Poisson + DAG Contention + Tool Pause Tight-KV)
-        if suite in ("pareto_controlled", "scale_small"):
-            lambdas = (1.0, 2.0, 3.5) if suite == "pareto_controlled" else (2.0, 4.0)
-            dur_s = 18.0 if suite == "pareto_controlled" else 14.0
+        # SUITE: pareto_controlled / tight_16k_eval / scale_small
+        if suite in ("pareto_controlled", "tight_16k_eval", "scale_small"):
+            lambdas = (
+                (1.0, 2.0, 3.5)
+                if suite == "pareto_controlled"
+                else ((2.0, 3.5) if suite == "tight_16k_eval" else (2.0, 4.0))
+            )
+            dur_s = 18.0 if suite == "pareto_controlled" else (16.0 if suite == "tight_16k_eval" else 14.0)
             pareto_map: Dict[str, Any] = {}
             for lam in lambdas:
                 async def _poisson_rep(rep_i: int, rate=lam, window=dur_s):
@@ -770,8 +774,8 @@ async def run_all(args: argparse.Namespace) -> Dict[str, Any]:
                 f"wct_p95={dag_s['wct_rep_ci']['p95']['mean']}ms"
             )
 
-        # Tool-Execution Pause + Tight-KV Stress (ONLY pareto_controlled where KV=1024 blocks stresses LRU vs KV_TTL)
-        if suite == "pareto_controlled":
+        # Tool-Execution Pause + Tight-KV Stress
+        if suite in ("pareto_controlled", "tight_16k_eval"):
             followup_ttfts_by_rep: List[List[float]] = []
 
             async def _tool_kv_rep(rep_i: int):
@@ -912,7 +916,7 @@ async def run_all(args: argparse.Namespace) -> Dict[str, Any]:
                 print(f"  prefix_ratio {key:4s}: ttft50={rs_sum['ttft_ms']['p50']}ms out_tps={rs_sum['output_tok_s']}")
             report["workloads"]["prefix_ratio_sweep"] = ratio_map
 
-        if suite in ("scaling_default", "scale_small"):
+        if suite in ("scaling_default", "scale_small", "tight_16k_eval"):
             # Dynamic workflows & Live SWE-bench coding-agent execution
             async def _live_rep(rep_i: int):
                 rs = f"{base_salt}_live_r{rep_i}"
@@ -998,7 +1002,7 @@ def main() -> None:
     p.add_argument("--gateway-stats-url", default=None)
     p.add_argument("--model", required=True)
     p.add_argument("--traces", default="workloads/phase6_public_traces.json")
-    p.add_argument("--suite", required=True, choices=["pareto_controlled", "scaling_default", "scale_small", "native_cuda_8b"])
+    p.add_argument("--suite", required=True, choices=["pareto_controlled", "tight_16k_eval", "scaling_default", "scale_small", "native_cuda_8b"])
     p.add_argument("--reps", type=int, default=3)
     p.add_argument("--vllm-priority-sign", choices=["neg_high", "pos_high"], default="neg_high")
     p.add_argument("--run-salt", default=None)

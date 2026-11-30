@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vllm-acaas"
+version = "0.1.0"
+description = "Zero-fork Adaptive Cost-Aware Agent Scheduling (ACAAS) plugin for vLLM V1"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [
+  { name = "Susmith Barigidad" },
+]
+keywords = ["vllm", "llm-serving", "scheduling", "agentic-ai", "slo"]
+dependencies = []
+
+[project.optional-dependencies]
+vllm = ["vllm>=0.16.0"]
+
+[tool.setuptools]
+package-dir = { "vllm_acaas" = "." }
+packages = ["vllm_acaas"]

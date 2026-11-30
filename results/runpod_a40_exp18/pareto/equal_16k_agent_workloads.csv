@@ -1,0 +1,6 @@
+config,label,dag_wct_p50_ms,dag_wct_p50_ci95,dag_wct_p95_ms,dag_std_goodput_req_s,dag_apc_hit_pct,tool_followup_ttft_p50_ms,tool_followup_ttft_p50_ci95,tool_followup_ttft_p95_ms,tool_apc_hit_pct,tool_agent_tpot_p95_ms,swebench_valid,swebench_total,swebench_gpu_s_per_wf,swebench_cost_per_1k_usd,swebench_wct_p50_ms
+exp18_8b_16k_vllm_fcfs,vLLM FCFS (16k KV),6294.634,30.268,6304.975,3.736,37.25,2089.928,176.233,2611.023,3.85,128.955,23,24,0.437,0.072,3286.63
+exp18_8b_16k_vllm_priority,vLLM Priority (16k KV),6022.026,223.658,6030.712,3.153,28.55,973.143,71.168,1529.646,1.57,129.244,23,24,0.437,0.072,3286.251
+exp18_8b_16k_acaas_v2_nottl,ACAAS v2 -NoTTL (16k KV),6851.849,134.556,7008.049,2.713,27.75,2551.382,106.565,3450.041,17.99,99.889,23,24,0.526,0.086,3517.211
+exp18_8b_16k_acaas_v2_kvttl,ACAAS v2 +KV_TTL (16k KV),6779.525,429.53,7011.699,2.575,28.89,2687.751,340.911,3392.012,15.14,103.508,23,24,0.526,0.086,3534.798
+exp18_8b_16k_sglang,SGLang 0.5.9 (16k KV),6519.61,20.302,6538.653,3.634,0.0,2976.766,5.57,4274.577,0.0,126.151,23,24,0.434,0.071,3317.913

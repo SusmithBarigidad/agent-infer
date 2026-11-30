@@ -1,83 +1,103 @@
-# `agent-infer`: Rust-Native Agent-Aware LLM Inference Engine
+# `agent-infer` & `vllm-acaas`: Agent-Aware LLM Serving & Step-Level TPOT-SLO Scheduling
 
-A modular, hardware-agnostic, pure-Rust LLM inference runtime combining **vLLM V1** continuous batching / paged KV management and **SGLang** RadixAttention with **agent-aware DAG scheduling, critical-path prioritization, and branch-aware predictive KV retention**—with zero Python or PyTorch in the production request execution path.
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
----
+`agent-infer` combines a **9-crate Rust continuous-batching LLM runtime + CUDA/Metal paged-attention backend** with **`vllm-acaas`**, a zero-fork `--scheduler-cls` plugin for unmodified **vLLM V1 (`0.34.0`)** implementing **Adaptive Cost-Aware Agent Scheduling (`ACAAS`)**.
 
-## Key Capabilities
-
-- **Hardware-Agnostic Execution**: Core runtime (`inference-server`, `inference-scheduler`, `inference-cache`, `inference-agent`, `inference-memory`) is completely decoupled from device APIs. Switch between **Apple Metal** (`--features metal`), **NVIDIA CUDA** (`--features cuda`), **CPU** (`--features cpu`), or **Simulated Roofline GPU** (`--backend simulated`) by swapping only `ModelExecutor`.
-- **Agent-Aware Scheduling (`inference-agent`)**:
-  - Optional `agent_metadata` (`session_id`, `parent_request_id`, `agent_id`, `dependency_ids`, `priority`, `deadline_ms`, `expected_followup`) or HTTP `X-*` headers. Standard OpenAI requests without metadata run normally.
-  - Dependency gating, cycle detection, cascading cancellation, bottom-up **critical-path DP**, and `CacheAwareRouter` session-affinity placement.
-- **Namespace-Isolated Arena `RadixCache` (`inference-cache`)**:
-  - Contiguous `Vec` arena + `FxHashMap` (`1.80 µs` per 2K prefix lookup vs `72.83 µs` in Python — **40.5x faster**).
-  - Strict isolation by `(model_id, tenant_id, adapter_id, rope_config_hash, kv_dtype)`.
-  - Eager post-prefill insertion + predictive branch retention protecting active agent parent prefixes under KV pressure.
-- **Zero-Serde SSE & Low-Overhead Server (`inference-server`)**:
-  - OpenAI-compatible Axum + Tokio endpoints (`/v1/chat/completions`, `/v1/completions`, `/v1/agent/dag`, `/v1/agent/sessions/{id}`, `/metrics`, `/v1/stats`, `/health`).
-  - Direct preallocated JSON SSE chunk formatting (`57.5 ns` per chunk), HTTP `429` backpressure, and drop-triggered client cancellation.
+Across controlled physical **NVIDIA A40 (48 GB)** evaluations against tuned `vLLM 0.34.0` (including native `--scheduling-policy priority`, `512`-token chunking, and static admission control) and `SGLang 0.5.9`:
+- **Dynamic step-level TPOT prefill capping (`vllm-acaas`)** delivers **+23.9% higher strict SLO goodput** than native `vLLM Priority` (`4.511 ± 0.125` vs `3.640 ± 0.123 req/s` at $\lambda = 3.5$, non-overlapping 95% CIs) and **+12.2% over static `512`-chunk tuning** (`4.020 ± 0.195 req/s`), cutting interactive TPOT P95 by **-40.0%** (`72.3 → 43.4 ms`) while maintaining higher overall throughput (`103.3` vs `102.4 tok/s`).
+- **Pure-Rust engine (`Stage 4` CUDA Graphs + `sm_86` paged kernels)** speeds up `Qwen3-8B` (`C=64`) by **8.95×** (`372.5 tok/s`) and `Qwen3-0.6B` (`C=64`) by **24.98×** (`1,281.6 tok/s`, outperforming `SGLang 0.5.9` by `1.56×` at `C=8`), while maintaining a `21–43 µs` control-plane step and `57.5 ns` zero-serde SSE framing.
+- **Explicit negative results & scope boundaries** are documented throughout: generic priority+SLO (`No-AgentMeta`) statistically matched `ACAAS Full` under saturated `vLLM V1` workloads (`H7` rejected in `EXP-17`), external proxies cannot bound in-flight prefill chunk TPOT interference, and prefix coalescing should be disabled when native chunked APC already achieves high hit rates.
 
 ---
 
-## Workspace Structure
+## Quickstart 1: Zero-Fork `vllm-acaas` Plugin on Unmodified vLLM V1
+
+See [integrations/vllm_acaas/README.md](integrations/vllm_acaas/README.md) for package packaging and options.
+
+```bash
+pip install ./integrations/vllm_acaas
+
+ACAAS_MODEL_ID="Qwen/Qwen3-8B" \
+ACAAS_ENABLE_COALESCE=0 \
+ACAAS_ENABLE_TPOT_CAP=1 \
+ACAAS_ENABLE_KV_TTL=1 \
+vllm serve Qwen/Qwen3-8B \
+  --enable-prefix-caching \
+  --enable-chunked-prefill \
+  --scheduler-cls vllm_acaas.acaas_scheduler.AcaasV1Scheduler
+```
+
+Optional per-request hints are passed cleanly via OpenAI `vllm_xargs` (e.g., `tpot_slo_ms`, `ttft_slo_ms`, `expected_tool_pause_ms`) and `priority`. Unannotated OpenAI traffic incurs `< 0.1%` overhead (`EXP-16`).
+
+---
+
+## Quickstart 2: Pure-Rust Runtime & Proxy Gateway (CPU / Metal / CUDA)
+
+```bash
+# 1. Run Rust unit & scheduler tests (CPU)
+cargo test --workspace
+
+# 2. Run vllm-acaas & cross-language Rust<->Python parity tests
+python3 -m unittest discover -s integrations/vllm_acaas -p "test_*.py" -v
+
+# 3. Start Rust OpenAI Server (Simulated A40/H100 Roofline or Apple Metal Candle)
+cargo run --release -p inference-server -- \
+  --backend simulated --sim-mode calibrated --overlap --scheduling-policy acaas
+
+# Or on Apple Metal (tiny-test or local Qwen3 safetensors):
+cargo run --release --features metal -p inference-server -- \
+  --backend candle --device metal --model-preset tiny-test --scheduling-policy acaas
+
+# Or as an external Rust ACAAS admission proxy in front of vLLM/SGLang:
+cargo run --release -p inference-server -- \
+  --backend proxy --upstream-url http://127.0.0.1:8000 --upstream-engine vllm \
+  --model-preset qwen3-8b --scheduling-policy acaas --port 8080
+```
+
+On NVIDIA CUDA (`sm_86+`), build with `--features cuda` (`--backend candle --device cuda`).
+
+---
+
+## Workspace & Artifact Structure
 
 ```text
 crates/
-├── inference-memory     # O(1) BlockPool, refcounts, watermarks, Host/CUDA memory & PinnedStagingPool
-├── inference-metrics    # HdrHistogram P50/P95/P99 latencies, GoodputTracker, Prometheus /metrics
-├── inference-tokenizer  # FastByteTokenizer, HfTokenizer (fancy-regex), StreamingDetokenizer
-├── inference-cache      # CacheNamespaceKey, Arena RadixCache, PagedBlockTable (CoW)
-├── inference-agent      # AgentMetadata, AgentDagManager (critical-path DP), CacheAwareRouter
-├── inference-executor   # ModelExecutor trait, SimulatedGpuExecutor, CandleExecutor, Speculative, FlashInfer FFI
-├── inference-scheduler  # ContinuousBatchScheduler, adaptive chunked prefill, overlap engine loop
-├── inference-server     # Axum + Tokio OpenAI REST/SSE server & CLI
-└── inference-bench      # 16 workloads, Criterion suite, A/B ablations, HTTP load runner
+├── inference-memory       # O(1) BlockPool, refcounts, watermarks, Host/CUDA PinnedStagingPool
+├── inference-metrics      # HdrHistogram latencies, GoodputTracker, Prometheus /metrics
+├── inference-tokenizer    # FastByteTokenizer, HfTokenizer, StreamingDetokenizer
+├── inference-cache        # CacheNamespaceKey, block-safe Arena RadixCache, PagedBlockTable
+├── inference-agent        # AgentMetadata, AgentDagManager (critical-path DP), CacheAwareRouter
+├── inference-executor     # ModelExecutor trait, CUDA sm_86 kernels + CUDA Graphs, Candle, Proxy, Sim
+├── inference-scheduler    # ContinuousBatchScheduler, HardwareCostModel, AcaasDecisionEngine
+├── inference-server       # Axum + Tokio OpenAI REST/SSE server & CLI
+└── inference-bench        # 16 workloads, Criterion suite, A/B ablations, Phase 4 sim & HTTP loadgen
+
+integrations/vllm_acaas/   # Zero-fork vLLM V1 AsyncScheduler plugin (`pip install -e .`) + unit tests
+paper/                     # Workshop/arXiv LaTeX paper source (`main.tex`, `references.bib`, `README.md`)
+experiments/               # Chronological verified experiment logs (`EXP-06` .. `EXP-18`)
+scripts/                   # Benchmark runners (`benchmark_phase6.py`), Pareto & profiling analyzers
 ```
 
 ---
 
-## Quickstart (Apple Silicon / CPU)
+## Summary of Physical NVIDIA A40 (48 GB) Milestones
 
-```bash
-# 1. Run all workspace unit & regression tests (CPU)
-cargo test --workspace
-
-# 2. Run Apple Metal tests & verify Qwen3 Metal vs CPU numerical equivalence
-cargo test -p inference-executor -p inference-server -p inference-bench --features metal
-
-# 3. Start the OpenAI-compatible server (Simulated H100 Roofline or Apple Metal Candle)
-cargo run --release -p inference-server -- --backend simulated --sim-mode calibrated --overlap
-# Or on Apple Metal (tiny-test offline or local Qwen3-0.6B/4B safetensors weights):
-cargo run --release --features metal -p inference-server -- \
-  --backend candle --device metal --model-preset tiny-test
-
-# 4. Run benchmarks & ablations
-./scripts/bench_cpu.sh
-./scripts/run_ablations.sh
-```
+| Phase / Exp | Focus | Key Measured Result | Report |
+|---|---|---|---|
+| **Phase 1–2 (`EXP-11..12`)** | Sub-block Radix collision fix + `SharedPrefixState` lifecycle | `68.7%` prefix reuse (`0` redundant prefill), `10.1×` burst TTFT P99 speedup; `0` pin leaks under `1,343` tight-KV evictions | [EXP-11](experiments/EXP-11_radix_fix_and_honest_telemetry.md) · [EXP-12](experiments/EXP-12_leader_follower_lifecycle.md) |
+| **Phase 3 (`EXP-13..14`)** | Batched CUDA kernels (`sm_86` Split-K FlashDecoding, RoPE+KV, SiLU+Mul) + bucketed CUDA Graphs | `nsys` kernel launches **-12.1×**, DtoH `29.1 GB → 18 KB`; `8B C=64` **8.95×** (`372.5 tok/s`); `0.6B C=64` **24.98×** (`1,281.6 tok/s`) | [EXP-13](experiments/EXP-13_nsight_profile_and_batched_cuda_kernels.md) · [EXP-14](experiments/EXP-14_cuda_graphs_and_engine_comparison.md) |
+| **Phase 4 (`EXP-15`)** | A40-calibrated `ACAAS` cost model (`17.88%` MAPE) + 7×5 held-out sim | Held-out WCT P95 **5.34× vs FIFO**, mixed-SLO goodput **37.5% → 93.8%**, `100%` CPU tensor parity | [EXP-15](experiments/EXP-15_adaptive_cost_aware_scheduling.md) |
+| **Phase 5 (`EXP-16`)** | Rust ACAAS Proxy vs Internal `AcaasV1Scheduler` (`vLLM 0.34.0`) | Gateway Int. TTFT **-37.9%**; Internal Int. TPOT **-38.6%** (`0%→25%` SLO); starvation goodput **21.4%→75.0%**; `AsyncScheduler` pitfall diagnosed | [EXP-16](experiments/EXP-16_vllm_acaas_integration.md) |
+| **Phase 6 (`EXP-17`)** | 12-config frozen evaluation (3 reps ± 95% CIs, ablations, SWE-bench/Exgentic) | `ACAAS Full` **`4.511±0.125 req/s`** strict goodput (**+23.9% vs `vLLM Priority`**, **+12.2% vs static `512`**), `-40%` Int. TPOT P95; **H7 rejected** | [EXP-17](experiments/EXP-17_publication_evaluation.md) |
+| **Phase 7A (`EXP-18`)** | Equal-16k KV (`256` blks vs `SGLang`), DAG-safe starvation, `mgr.free()` `KV_TTL` | Equal-16k `vLLM` > `SGLang`; `ACAAS v2` **-49%** Int.\ TPOT P95 (`50.7ms`), **+12.4pp** Int.\ Strict & **+20.0pp** Int.\ Std SLO, **4.67×** `tool_pause` APC (`17.99%`), `KV_TTL` `3,274` blocks tagged; tight-KV TTFT boundary & negative pinning tradeoff documented | [EXP-18](experiments/EXP-18_equal_kv_and_multimodel_validation.md) |
 
 ---
 
-## Benchmark Highlights (Apple M3 Pro)
+## Documentation & Research Index
 
-> **Note**: Simulated GPU roofline benchmarks (`EXP-06`, `EXP-07`), CPU control-plane parity (`EXP-08`), and actual `Qwen/Qwen3-0.6B` neural inference (`EXP-09`) are reported separately and **do not** substitute for NVIDIA CUDA comparisons against vLLM or SGLang (see [deploy/gcp/README.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/README.md)).
-
-- **In-Flight Prefix Coalescing (`EXP-06`, 10 Trials)**: Eliminates 100% of redundant shared-prefix prefill (`2048 -> 0` tokens on `high_prefix_sharing`, `0.0% -> 96.9%` prefix hit rate), cutting simulated TTFT P50/P99 by **28.5% / 30.0%** and wall-time by **14.1%** vs `radix_cache`.
-- **Adaptive Chunked Prefill (`EXP-07`, 10 Trials)**: Eliminates equal-split processor-sharing convoys, cutting simulated TTFT P50 by **-31.9%** (`mixed_prefill_decode`) and **-34.1%** (`concurrent_c64`) while raising throughput **+15.6%**.
-- **Apples-to-Apples Python vs. Rust Control-Plane Parity (`EXP-08`, 10 Trials)**: Full `ContinuousBatchScheduler::prepare_step()` is **8.2x–12.1x faster** at P50 (**8.1x–11.9x** at P99) across `C=1..256`; `RadixCache` 2K prefix lookup is **18.9x faster**; SSE JSON framing is **41.8x faster**.
-- **Pretrained `Qwen/Qwen3-0.6B` Validation (`EXP-09`, 3 Trials)**: Real HuggingFace safetensors execution achieves **70/70 (100.0%)** CPU `F32` vs Apple Metal `F16` greedy token agreement (`max_abs_diff = 0.05589`), with Metal delivering **`1096.33 ± 19.91 tok/s` prefill (6.38x CPU)** and **`80.12 ± 1.03 tok/s` decode (3.89x CPU)**.
-- **Physical NVIDIA A40 (48 GB) CUDA Validation (`EXP-10`)**: Verified CUDA `BF16` execution across `Qwen3-0.6B/4B/8B` (`4.29x`/`1.65x`/`1.10x` prefill vs PyTorch eager; 100% cross-engine `0.6B` output parity; `43 µs` live `scheduler_step_us` P50). Head-to-head vs `vLLM 0.34.0` and `SGLang 0.5.9` on `Qwen3-8B` is within ~17% at `C=1` (`1,432` vs `1,191`/`1,181 ms` wall, `37%` lower VRAM) and exposes two real bottlenecks at `C=8..64`: Candle's sequential per-request attention loop (`13x–14x` slower at `C=64` than FlashAttention-2/FlashInfer + CUDA Graphs) and a 3-token BPE `<|im_start|>` root collision bug in `RadixCache` (documented in full in [EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md)).
-
----
-
-## Documentation Index
-
-- [LITERATURE_REVIEW.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/LITERATURE_REVIEW.md) — Prior systems comparison (`SGLang`, `vLLM V1`, `Sarathi-Serve`, `Hydragen`, `Parrot`, `Autellix`, `Continuum`, `KVShare`)
-- [ARCHITECTURE.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/ARCHITECTURE.md) & [docs/diagrams.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/docs/diagrams.md)
-- [BOTTLENECK_ANALYSIS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BOTTLENECK_ANALYSIS.md)
-- [BENCHMARK_RESULTS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BENCHMARK_RESULTS.md)
-- [EXPERIMENT_LOG.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/EXPERIMENT_LOG.md) & [EXP-10 (NVIDIA A40 CUDA Comparison)](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md)
-- [RESEARCH_HYPOTHESES.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/RESEARCH_HYPOTHESES.md)
-- [ROADMAP.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/ROADMAP.md)
-- [deploy/gcp/README.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/deploy/gcp/README.md)
+- [paper/main.tex](paper/main.tex) — Technical paper draft + BibTeX & reproduction guide ([paper/README.md](paper/README.md))
+- [BENCHMARK_RESULTS.md](BENCHMARK_RESULTS.md) — Complete Apple M3 Pro & physical NVIDIA A40 benchmark tables
+- [RESEARCH_HYPOTHESES.md](RESEARCH_HYPOTHESES.md) — Explicit support / rejection verdicts across `H1`–`H7`
+- [NOVELTY_MATRIX.md](NOVELTY_MATRIX.md) & [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md) — Prior-art positioning (`vLLM`, `SGLang`, `Sarathi-Serve`, `Parrot`, `Autellix`, `KVFlow`, `Continuum`, `TOPAS`, `CacheScout`)
+- [ARCHITECTURE.md](ARCHITECTURE.md) & [BOTTLENECK_ANALYSIS.md](BOTTLENECK_ANALYSIS.md)

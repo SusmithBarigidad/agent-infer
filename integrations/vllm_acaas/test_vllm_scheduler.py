@@ -65,6 +65,13 @@ class MockKvCacheManager:
     def get_block_ids(self, req_id: str) -> List[List[int]]:
         return self.req_blocks.get(req_id, [])
 
+    def free(self, req: MockRequest) -> None:
+        # Simulate vLLM freeing blocks into the free queue and clearing request block table
+        bids = self.req_blocks.pop(req.request_id, [])
+        for grp in bids:
+            for bid in grp:
+                self.block_pool.free_block_queue.append(MockBlock(bid))
+
 
 class MockBaseVllmScheduler:
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -280,6 +287,49 @@ class VllmPluginSchedulerTests(unittest.TestCase):
             sched.schedule()
             self.assertEqual(sched.waiting[0].request_id, "hi")
             self.assertEqual(sched._stats["starvation_promotions_total"], 0)
+
+    def test_mgr_free_tags_retained_blocks_before_release(self):
+        sched = TestableAcaasScheduler()
+        sched.enable_kv_ttl = True
+        sched.kv_cache_manager.block_pool = MockBlockPool(total=10, free=3)  # pressure=0.70 < 0.90
+        sched._install_kv_ttl_hook()
+
+        tool_req = MockRequest(
+            "eos-tool-req",
+            list(range(1, 64)),
+            sampling_params=MockSamplingParams(
+                extra_args={"expected_tool_pause_ms": 600, "expected_followup": True}
+            ),
+        )
+        sched.add_request(tool_req)
+        sched.kv_cache_manager.block_pool.free_block_queue._items.clear()
+        sched.kv_cache_manager.req_blocks["eos-tool-req"] = [[41, 42]]
+        # Simulate vLLM freeing on normal EOS (without finish_requests), followed by an untagged block 3
+        sched.kv_cache_manager.free(tool_req)
+        sched.kv_cache_manager.block_pool.free_block_queue.append(MockBlock(3))
+        self.assertGreaterEqual(sched._stats["kv_ttl_blocks_tagged_total"], 2)
+        popped = sched.kv_cache_manager.block_pool.free_block_queue.popleft()
+        self.assertEqual(popped.block_id, 3)
+        self.assertGreaterEqual(sched._stats["kv_ttl_evictions_deferred_total"], 2)
+
+    def test_bg_starvation_does_not_leapfrog_active_dag_critical_path(self):
+        sched = TestableAcaasScheduler()
+        sched.acaas_engine.cfg.max_wait_before_promote_ms = 50
+        bg_old = MockRequest("bg-old", list(range(1, 128)), priority=-8)
+        sched.add_request(bg_old)
+        sched._meta["bg-old"].submitted_at_s = time.monotonic() - 1.0
+
+        dag_cp = MockRequest(
+            "dag-cp",
+            list(range(200, 328)),
+            priority=8,
+            sampling_params=MockSamplingParams(
+                extra_args={"critical_path_tokens": 2400, "pending_descendants": 3, "ttft_slo_ms": 900}
+            ),
+        )
+        sched.add_request(dag_cp)
+        sched.schedule()
+        self.assertEqual(sched.waiting[0].request_id, "dag-cp")
 
 
 if __name__ == "__main__":

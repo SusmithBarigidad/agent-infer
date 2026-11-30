@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust:
+    name: Rust Clippy & Workspace Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace -- --test-threads=2
+
+  python-plugin:
+    name: vllm-acaas Parity & Scheduler Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover -s integrations/vllm_acaas -p "test_*.py" -v
+      - run: |
+          python3 - << 'PYEOF'
+          import tomllib
+          with open("integrations/vllm_acaas/pyproject.toml", "rb") as f:
+              cfg = tomllib.load(f)
+          assert cfg["project"]["name"] == "vllm-acaas"
+          PYEOF

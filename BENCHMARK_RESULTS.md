@@ -323,3 +323,19 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 | `ACAAS No-Starvation` *(ablates aging)* | `4.413 ± 0.167` (`93.2%`) | `4.733 ± 0.374` (`100%`) | `1.569` (`100%`) | `43.8 ± 3.2` | `1,547.0` | **`4,755.8 ± 265.7`** |
 
 - **Scientific Conclusions**: (1) **Dynamic TPOT step capping (`TPOT_CAP=1`)** is the decisive winning mechanism (`+23.9%` strict goodput vs `vLLM Priority`, `+12.2%` vs static `512` chunk cap, `-40.0%` Int. TPOT P95, non-overlapping 95% CIs); (2) **Agent-specific metadata did NOT beat generic priority+SLO** on `vLLM 0.34.0` (`ACAAS No-AgentMeta` matched `ACAAS Full`, and `kv_ttl_blocks_tagged_total=0`); (3) **Publication verdict**: warrants an **Open-Source Release + Systems Workshop Paper** (multi-model `0.6B/4B`, equal-KV SGLang parity, and >85%-pressure `KV_TTL` verification remain needed for a top-tier full conference paper).
+
+---
+
+## 14. Phase 7A Equal-16k KV & `mgr.free()` `KV_TTL` Validation (`EXP-18`, Physical A40, Batch 1)
+
+> **Physical NVIDIA A40 (`7amvocjnygmrit`, `EU-SE-1`, `$1.7479` total spend including post-run Pod idle window before session resume, terminated & verified `pods=[]`, balance `$2.3334`)**: Evaluated 5 configurations serving **`Qwen/Qwen3-8B` (`BF16`)** with **all engines pinned identically to `16,384` KV tokens** (`--num-gpu-blocks-override 256` on `vLLM 0.34.0` vs `--max-total-tokens 16384` on `SGLang 0.5.9`, verified in server logs) using Phase 7A fixes (DAG-safe background starvation separation + `KVCacheManager.free()` wrapping for `KV_TTL`). Batch 2 (`0.6B`/`4B`) was skipped per the balance budget guard. Full report & SVGs in [EXP-18](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-18_equal_kv_and_multimodel_validation.md).
+
+| Configuration (Equal `16,384` KV, `λ=3.5`, 3 Reps) | Overall Strict / Std Goodput (`req/s`) | Int.\ Strict / Std SLO | Int.\ TPOT P50 / P95 (ms) | Int.\ TTFT P50 (ms) | `tool_pause` APC / TTFT50 | `asymmetric_dag` WCT50 | Greedy Parity |
+|---|---|---|---|---|---|---|---|
+| `vLLM FCFS (16k)` | **`2.436 ± 0.099`** (53.0%) / `3.297 ± 0.112` (71.7%) | `18.8%` / `47.5%` | `61.0` / `99.4 ± 8.0` | `224.3` | `3.85%` / `2,089.9` | `6,294.6 ± 30.3` | `5/5` |
+| `vLLM Priority (16k)` | `2.379 ± 0.098` (51.8%) / `3.239 ± 0.007` (70.5%) | `18.8%` / `46.2%` | `61.2` / `100.7 ± 8.9` | **`213.2`** | `1.57%` / **`973.1`** | **`6,022.0 ± 223.7`** | `5/5` |
+| `ACAAS v2 -NoTTL (16k)` | `2.044 ± 0.404` (49.4%) / `3.020 ± 0.534` (72.9%) | **`31.2%` / `66.2%`** | **`41.3 / 50.7 ± 2.1`** | `741.6` | **`17.99%`** / `2,551.4` | `6,851.8 ± 134.6` | `5/5` |
+| `ACAAS v2 +KV_TTL (16k)` | `1.982 ± 0.505` (47.8%) / `3.037 ± 0.568` (73.3%) | `28.8%` / **`66.2%`** | **`41.3`** / `57.9 ± 9.3` | `796.6` | `15.14%` / `2,687.8` | `6,779.5 ± 429.5` | `5/5` |
+| `SGLang 0.5.9 (16k)` | `1.918 ± 0.272` (41.8%) / `2.338 ± 0.296` (51.0%) | `8.8%` / `17.5%` | `82.0` / `136.0 ± 15.1` | `269.2` | `0.00%` / `2,976.8` | `6,519.6 ± 20.3` | `5/5` |
+
+- **Key Findings**: (1) Under equal `16k` KV, `vLLM FCFS` outperforms `SGLang 0.5.9` on strict/standard goodput (`53.0%/71.7%` vs `41.8%/51.0%`) and Int.\ TPOT P95; (2) `ACAAS v2` cleanly identifies its **operating-regime boundary** — under severe 16k memory scarcity (`4.00×` max 4k concurrency), firing `3,330` tight TPOT caps still slashes **Int.\ TPOT P95 `-49.0%`** (`99.4 -> 50.7 ms`), lifts **Int.\ Strict (`18.8% -> 31.2%`) and Std (`47.5% -> 66.2%`) SLO**, and lifts `tool_pause` APC `4.67×` (`3.85% -> 17.99%`), **but** prolonged prefill residency raises `int_ttft50` (`224 -> 742 ms`) and lowers aggregate throughput (`98.4 -> 88.8 tok/s`); (3) `KVCacheManager.free()` wrapping actively tagged **`3,274` blocks** and deferred **`461` evictions**, yet under extreme 16k starvation retaining cooled blocks slightly reduced `tool_pause` APC (`17.99% -> 15.14%`).

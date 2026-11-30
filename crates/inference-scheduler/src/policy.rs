@@ -432,7 +432,15 @@ impl AcaasDecisionEngine {
         let age_term = self.cfg.w_aging
             * ((req.request_age_ms as f64) / self.cfg.starvation_horizon_ms.max(100.0)).min(8.0);
         let priority_term = self.cfg.w_user_priority * f64::from(req.user_priority.clamp(-10, 10));
-        let starvation_bonus = if starvation_promoted { 100.0 } else { 0.0 };
+        let starvation_bonus = if starvation_promoted {
+            if req.user_priority < 0 && req.critical_path_tokens == 0 {
+                12.0
+            } else {
+                100.0
+            }
+        } else {
+            0.0
+        };
 
         let score =
             starvation_bonus + cp_term + slo_term + cache_term + age_term + priority_term;

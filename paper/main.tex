@@ -1,0 +1,153 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{multirow}
+\usepackage{xcolor}
+
+\title{Adaptive Cost-Aware Scheduling and In-Engine Step-Level TPOT Isolation for Mixed-SLO Agentic LLM Serving}
+
+\author{
+  \texttt{agent-infer} Contributors\\
+  \small Repository Artifact: \texttt{integrations/vllm\_acaas} \& \texttt{crates/inference-scheduler}
+}
+
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Agentic LLM workloads mix latency-sensitive interactive reasoning turns with long-context background synthesis and multi-step tool-use directed acyclic graphs (DAGs). Existing request-level admission proxies cannot bound intra-step time-per-output-token (TPOT) interference once long background prefills enter the serving engine, while production engines with fixed chunk budgets either suffer tail TPOT spikes under large chunks or sacrifice prefill throughput under static small chunks. We present \textbf{Adaptive Cost-Aware Agent Scheduling (ACAAS)} and its zero-fork \texttt{vLLM V1} plugin, \texttt{vllm-acaas} (\texttt{AcaasV1Scheduler}), paired with an end-to-end Rust serving and CUDA engine (\texttt{agent-infer}). ACAAS combines online calibrated step-latency modeling, dynamic TPOT-SLO prefill step-budget narrowing, cache- and priority-aware waiting order, DAG-safe starvation prevention, and optional tool-pause KV retention hooks. On a physical NVIDIA A40 (48\,GB) running \texttt{Qwen/Qwen3-8B} (\texttt{BF16}) across controlled 3-repetition workloads (\texttt{EXP-17}, 65k KV tokens), dynamic TPOT step capping achieves \textbf{4.511\,$\pm$\,0.125 req/s} strict SLO-compliant goodput (94.6\% strict, 100.0\% standard SLO attainment), outperforming native \texttt{vLLM Priority} (\textbf{+23.9\%}, 3.640\,$\pm$\,0.123 req/s) and statically tuned \texttt{vLLM 512}-chunking (\textbf{+12.2\%}, 4.020\,$\pm$\,0.195 req/s) while reducing interactive TPOT P95 by \textbf{40.0\%} (72.3 $\rightarrow$ 43.4\,ms). Under equal extreme KV scarcity (\texttt{EXP-18}, 16,384 KV tokens across all engines), \texttt{ACAAS v2} still cuts interactive TPOT P95 by \textbf{49.0\%} (99.4 $\rightarrow$ 50.7\,ms), raises interactive strict/standard SLO attainment from 18.8\%/47.5\% to 31.2\%/66.2\%, and boosts tool-pause prefix reuse 4.67$\times$ (3.85\% $\rightarrow$ 17.99\%), while exposing a clear operating-regime boundary where small-chunk prefill residency inflates queueing TTFT (224 $\rightarrow$ 742\,ms). We report these positive results alongside candid negative findings on external proxies, redundant coalescing behind \texttt{vLLM V1} APC, generic priority+SLO parity (\texttt{No-AgentMeta}), and memory-starved \texttt{KV\_TTL} pinning.
+\end{abstract}
+
+\section{Introduction}
+Production LLM serving engines such as vLLM~\cite{kwon2023pagedattention} and SGLang~\cite{zheng2024sglang} achieve high aggregate throughput via continuous batching, paged KV caches, prefix reuse, and chunked prefill~\cite{agrawal2024sarathi}. However, multi-agent coding and reasoning pipelines such as SWE-bench~\cite{jimenez2024swebench} generate heterogeneous, temporally coupled traffic: interactive turns require strict TTFT and smooth streaming decode TPOT, whereas background verification or summarization turns tolerate higher queueing delay while issuing multi-kilotoken cold prefills.
+
+Two architectural questions arise when adding agent- and SLO-awareness to modern engines:
+\begin{enumerate}
+  \item \textbf{Control-Plane Placement Boundary:} What latency guarantees can an external OpenAI admission gateway achieve versus an in-engine per-step scheduler?
+  \item \textbf{Cost of Static Configuration vs.\ Adaptive Isolation:} Can per-step dynamic prefill chunk capping outperform both native priority queuing (\texttt{--scheduling-policy priority}) and static small-chunk tuning without sacrificing throughput or numerical determinism?
+\end{enumerate}
+
+We investigate these questions systematically across two implementations sharing identical Rust/Python scoring semantics: \texttt{agent-infer}, a 9-crate Rust runtime with custom \texttt{sm\_86} paged CUDA kernels and bucketed CUDA Graphs, and \texttt{vllm-acaas}, a zero-fork subclass of \texttt{vLLM 0.34.0} \texttt{AsyncScheduler}. Rather than tuning heuristics on test traces or omitting negative ablations, we freeze policies after calibration/tuning and report full component ablations and rejected hypotheses alongside positive gains.
+
+\section{Related Work}
+\paragraph{Prefix Caching and Chunked Prefill.}
+vLLM~\cite{kwon2023pagedattention} introduced paged KV blocks and content-hashed Automatic Prefix Caching (APC), while SGLang~\cite{zheng2024sglang} manages prefix trees via RadixAttention. Sarathi-Serve~\cite{agrawal2024sarathi} established decode-first chunked prefill to curb prefill-induced decode stalls. Hydragen~\cite{juravsky2024hydragen} decomposes shared-prefix attention at the kernel level, and BatchLLM~\cite{zheng2024batchllm} optimizes offline global prefix batching.
+
+\paragraph{Agentic and Workflow-Aware Serving.}
+Parrot~\cite{lin2024parrot} exposed application dataflow graphs via Semantic Variables. Autellix~\cite{autellix2025} schedules stateful agent programs using cumulative service priority. KVFlow~\cite{kvflow2025} predicts agent step transitions for prefix eviction and CPU-to-GPU prefetching; Continuum~\cite{continuum2025} adds KV-cache TTL pinning across tool-call pauses; TOPAS~\cite{topas2026} jointly models workflow progress and prefix eviction; and CacheScout~\cite{cachescout2026} advocates decoupling workflow transition policies into a modular runtime layer. Our work differs by proving empirically---on unmodified \texttt{vLLM 0.34.0} hardware---which mechanisms remain beneficial when deployed alongside modern chunked APC, isolating dynamic TPOT prefill step capping via rigorous independent ablations, and reporting explicit negative results where prior heuristics fail under saturation.
+
+\section{System Architecture}
+\subsection{Dual Rust Runtime and Zero-Fork vLLM Plugin}
+\texttt{agent-infer} separates scheduling logic (\texttt{inference-scheduler}, \texttt{inference-agent}, \texttt{inference-cache}) from device execution (\texttt{ModelExecutor}) and HTTP serving (\texttt{inference-server}). To prevent performance claims from conflating algorithmic scheduling improvements with CUDA kernel efficiency, we deploy the identical \texttt{ACAAS} decision engine inside unmodified \texttt{vLLM 0.34.0} via \texttt{--scheduler-cls vllm\_acaas.acaas\_scheduler.AcaasV1Scheduler}. Crucially, \texttt{AcaasV1Scheduler} subclasses \texttt{AsyncScheduler} rather than the base \texttt{Scheduler}: our \texttt{EXP-16} ablation proved that inheriting only \texttt{Scheduler} disables \texttt{vLLM 0.34.0}'s async output-token placeholders and causes a 27\%--73\% throughput drop.
+
+\subsection{Online Step-Latency Model and TPOT Step Capping}
+Following A40 calibration in \texttt{EXP-15}, ACAAS models prefill and decode step durations as:
+\begin{align}
+  \hat{t}_{\text{prefill}}(T, \rho) &= s \cdot \left(t_{\text{pref\_base}} + c_{\text{tok}} \cdot T \cdot (1 + \alpha_{\text{occ}} \rho)\right), \label{eq:pref} \\
+  \hat{t}_{\text{decode}}(B, \bar{L}_{\text{kv}}) &= s \cdot \left(t_{\text{dec\_base}} + c_{\text{seq}} B + c_{\text{kv}} B \bar{L}_{\text{kv}}\right), \label{eq:dec}
+\end{align}
+where $T$ is scheduled prefill tokens, $\rho$ is KV pool utilization, $B$ is active decode batch size, $\bar{L}_{\text{kv}}$ is mean context length, and scale $s \in [0.35, 3.0]$ adapts online via bounded EWMA ($\alpha = 0.12$). When any active decoding request carries a TPOT SLO $\text{SLO}_{\text{tpot}}$, \texttt{AcaasV1Scheduler} dynamically caps the step token budget via:
+\begin{equation}
+  T_{\text{cap}} = \left\lfloor \frac{\gamma_{\text{slo}} \cdot \text{SLO}_{\text{tpot}} - \hat{t}_{\text{decode}}(B, \bar{L}_{\text{kv}})}{s \cdot c_{\text{tok}} \cdot (1 + \alpha_{\text{occ}} \rho)} \right\rfloor. \label{eq:tcap}
+\end{equation}
+When no decode carries a tight TPOT constraint, the scheduler retains the engine's full chunk budget (e.g., 2,048 tokens) for maximum prefill efficiency.
+
+\subsection{DAG-Safe Starvation Separation and Tool-Pause KV TTL}
+\texttt{EXP-17} revealed two practical failure modes that we resolved in \texttt{ACAAS v2}:
+\begin{enumerate}
+  \item \textbf{DAG-Safe Starvation Promotion:} Uniformly granting a large starvation priority bonus (\texttt{+100.0}) after waiting limits allowed low-priority background requests to leapfrog active agent DAG nodes and prematurely lift prefill caps. We split starvation promotion into interactive/urgent starvation (\texttt{+100.0}) vs.\ bounded background starvation (\texttt{+12.0} when \texttt{priority < 0} and \texttt{critical\_path\_tokens == 0}), while capping background-only promotions at a forward-progress floor rather than full 2,048-token prefill bursts.
+  \item \textbf{Lifecycle-Correct \texttt{KV\_TTL} Block Tagging:} Wrapping only \texttt{finish\_requests()} missed normally completing requests because \texttt{vLLM V1} frees KV blocks inside \texttt{KVCacheManager.free(request)} beforehand. \texttt{ACAAS v2} intercepts \texttt{KVCacheManager.free()} prior to deallocation when tool pauses are expected and KV pressure remains below \texttt{ACAAS\_KV\_TTL\_PRESSURE\_LIMIT} (0.90), allowing immediate eviction once KV pressure exceeds the safety threshold.
+\end{enumerate}
+
+\section{Experimental Setup and Hardware Scope}
+We maintain strict separation between simulation/CPU development tests and physical GPU evaluations:
+\begin{itemize}
+  \item \textbf{Hardware:} Physical NVIDIA A40 (48\,GB VRAM, Compute Capability 8.6, CUDA 12.8, PyTorch 2.8.0+cu128) on RunPod.
+  \item \textbf{Production Baselines:} Unmodified \texttt{vLLM 0.34.0} (\texttt{FCFS} at 2,048 chunk size, static tuned 512-chunk, and native \texttt{--scheduling-policy priority}), unmodified \texttt{SGLang 0.5.9}, Static Admission Proxy, and our external Rust ACAAS HTTP Gateway.
+  \item \textbf{Metrics \& Methodology:} Latencies are measured from original client submission (including gateway queue delay). Interactive and background request classes are reported separately alongside strict and standard SLO-compliant goodput (req/s), 95\% confidence intervals across 3 independent repetitions, greedy (\texttt{temperature=0.0}) correctness checks, and frozen-policy evaluations with no held-out tuning.
+\end{itemize}
+
+\section{Controlled A40 Results (\texttt{EXP-14} -- \texttt{EXP-17})}
+
+\subsection{Pure-Rust Engine and Nsight Profiling (\texttt{EXP-13} / \texttt{EXP-14})}
+Before integrating into \texttt{vLLM}, we optimized our standalone Rust/CUDA backend with batched GEMMs, fused RoPE+KV-write, \texttt{sm\_86} Split-K FlashDecoding, GPU argmax, and 7 bucketed decode CUDA Graphs. Nsight Systems confirmed kernel launches dropped 12.1$\times$ ($1.68\text{M} \rightarrow 138.6\text{k}$), DtoH copies fell from 29.1\,GB to 18\,KB, and \texttt{cuEventCreate/Destroy} calls dropped from 2.71M to 0. On \texttt{Qwen/Qwen3-8B} (\texttt{C=64}), throughput jumped 8.95$\times$ ($41.6 \rightarrow 372.5$\,tok/s vs.\ 524.0 for \texttt{vLLM} and 550.6 for \texttt{SGLang}); on \texttt{Qwen3-0.6B}, Rust CUDA reached 1,281.6\,tok/s (24.98$\times$ over baseline, 1.56$\times$ faster than \texttt{SGLang} at \texttt{C=8}) with 10/10 greedy parity and 21--36\,$\mu$s P50 control-plane steps. However, interleaved prefill+decode graph capture caused a regression on \texttt{mixed\_prefill\_decode} ($4.77 \rightarrow 7.09$\,s), motivating zero-fork integration with \texttt{vLLM V1}'s production attention kernels.
+
+\subsection{Gateway vs.\ In-Engine Boundary (\texttt{EXP-16})}
+On \texttt{Qwen/Qwen3-8B} under \texttt{mixed\_slo\_contention}, our external Rust ACAAS proxy (10\,$\mu$s P50 step overhead) reduced interactive TTFT P50 by \textbf{37.9\%} (635.7 $\rightarrow$ 394.8\,ms) via queue deferral, yet could not improve decode TPOT (123.5 vs.\ 126.4\,ms, 0.0\% strict SLO) because already-admitted 2,048-token prefills still monopolized GPU steps. Moving ACAAS inside \texttt{AcaasV1Scheduler} enabled step capping (70 caps fired), cutting interactive TPOT P50 by \textbf{38.6\%} (126.4 $\rightarrow$ 77.6\,ms) and raising strict SLO attainment from 0.0\% to 25.0\% on \texttt{mixed\_slo\_contention}, and from 21.4\% to 75.0\% on \texttt{starvation\_stress}. Unannotated traffic incurred +0.08\% wall overhead with 5/5 greedy match. Holding followers for coalescing behind \texttt{vLLM V1}'s 96.5\% chunked APC slowed simultaneous bursts by 13.6\%--22.2\%, establishing that coalescing must be disabled when chunked APC already suffices.
+
+\subsection{12-Configuration Controlled Comparison and Ablations (\texttt{EXP-17})}
+Table~\ref{tab:exp17} summarizes the saturated Poisson-Pareto workload ($\lambda = 3.5$\,req/s, 3 repetitions, 95\% CIs) alongside SWE-bench/Exgentic DAG WCT.
+
+\begin{table*}[t]
+\centering
+\caption{Controlled NVIDIA A40 Evaluation on \texttt{Qwen/Qwen3-8B} (\texttt{EXP-17}, $\lambda=3.5$, 3 repetitions $\pm$ 95\% CI; \texttt{vLLM} 65k KV vs.\ \texttt{SGLang} 16k KV).}
+\label{tab:exp17}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Configuration & Strict Goodput (req/s) & Strict / Std SLO & Int.\ TPOT P95 (ms) & Out tok/s & DAG WCT P50 (ms) \\
+\midrule
+\texttt{vLLM FCFS (2048)}        & 3.638 $\pm$ 0.128 & 77.0\% / 93.9\% & 72.3 $\pm$ 6.8  & 102.4 & 5,466.9 $\pm$ 119.5 \\
+\texttt{vLLM Priority (2048)}    & 3.640 $\pm$ 0.123 & 77.0\% / 93.9\% & 71.6 $\pm$ 6.0  & 102.4 & 5,303.3 $\pm$ 116.2 \\
+\texttt{vLLM Tuned (512)}        & 4.020 $\pm$ 0.195 & 84.9\% / 95.3\% & 64.7 $\pm$ 13.2 & \textbf{103.3} & 5,944.0 $\pm$ 179.2 \\
+Static Adm (Proxy FIFO)          & 3.652 $\pm$ 0.248 & 77.3\% / 94.6\% & 64.9 $\pm$ 3.7  & 102.0 & 6,111.0 \\
+Rust ACAAS Gateway               & 3.668 $\pm$ 0.189 & 77.7\% / 95.3\% & 67.7 $\pm$ 6.0  & 102.3 & 6,114.0 \\
+\texttt{SGLang 0.5.9 (16k KV)}   & 1.811 $\pm$ 0.556 & 39.2\% / 45.7\% & 134.9 $\pm$ 3.8 &  99.0 & 6,526.9 $\pm$ 28.9 \\
+\midrule
+\textbf{ACAAS Full (Internal)}   & \textbf{4.511 $\pm$ 0.125} & \textbf{94.6\% / 100.0\%} & \textbf{43.4 $\pm$ 3.1} & \textbf{103.3} & 5,770.6 $\pm$ 335.3 \\
+ACAAS \texttt{No-AgentMeta}      & \textbf{4.627 $\pm$ 0.237} & \textbf{97.1\% / 100.0\%} & \textbf{43.1 $\pm$ 2.8} & 102.9 & 5,786.6 $\pm$ 156.7 \\
+ACAAS \texttt{No-TpotCap}        & 3.624 $\pm$ 0.136 & 76.6\% / 93.9\% & 72.0 $\pm$ 6.5  & 102.1 & 5,284.9 $\pm$ 132.3 \\
+ACAAS \texttt{No-Starvation}     & 4.413 $\pm$ 0.167 & 93.2\% / 100.0\% & 43.8 $\pm$ 3.2  & 101.9 & \textbf{4,755.8 $\pm$ 265.7} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Ablations cleanly isolate the causal mechanism: removing dynamic TPOT capping (\texttt{No-TpotCap}) collapses strict goodput back to baseline ($4.511 \rightarrow 3.624$\,req/s), whereas \texttt{ACAAS Full} preserves 5/5 greedy parity (vs.\ 3/5 exact on \texttt{vLLM Tuned 512}). Crucially, we report three transparent negative results from \texttt{EXP-17}: (1) \texttt{ACAAS No-AgentMeta} (4.627\,req/s) matched \texttt{ACAAS Full} (4.511\,req/s), rejecting Hypothesis H7 under saturated \texttt{vLLM V1} admission; (2) uniform starvation promotion inflated contended DAG WCT (5,770.6 vs.\ 4,755.8\,ms for \texttt{No-Starvation}); and (3) \texttt{kv\_ttl\_blocks\_tagged\_total} recorded zero tags due to post-\texttt{free()} hooking and large default KV pools ($\sim$65k--159k tokens vs.\ 16k in \texttt{SGLang}).
+
+\section{Equal-16k KV Pressure and Operating-Regime Boundary (\texttt{EXP-18})}
+\label{sec:exp18}
+To eliminate cross-engine KV-pool asymmetry and test our Phase 7A fixes (DAG-safe background starvation separation and \texttt{KVCacheManager.free()} wrapping), \texttt{EXP-18} pins all five configurations identically to \textbf{16,384 KV tokens} (\texttt{--num-gpu-blocks-override 256} in \texttt{vLLM 0.34.0}, matching \texttt{max\_total\_num\_tokens=16384} in \texttt{SGLang 0.5.9}, or 4.00$\times$ maximum 4k-context concurrency). All five engines achieved 5/5 exact greedy output parity.
+
+\begin{table*}[t]
+\centering
+\caption{Equal-16k KV Evaluation on Physical NVIDIA A40 (\texttt{Qwen/Qwen3-8B}, \texttt{EXP-18}, $\lambda=3.5$, 3 repetitions $\pm$ 95\% CI).}
+\label{tab:exp18}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Configuration (16,384 KV) & Overall Strict (req/s) & Int.\ Strict / Std SLO & Int.\ TPOT P95 (ms) & Int.\ TTFT P50 (ms) & Tool APC Hit & DAG WCT P50 (ms) \\
+\midrule
+\texttt{vLLM FCFS}              & \textbf{2.436 $\pm$ 0.099} & 18.8\% / 47.5\% & 99.4 $\pm$ 8.0   & 224.3 & 3.85\% & 6,294.6 $\pm$ 30.3 \\
+\texttt{vLLM Priority}          & 2.379 $\pm$ 0.098 & 18.8\% / 46.2\% & 100.7 $\pm$ 8.9  & \textbf{213.2} & 1.57\% & \textbf{6,022.0 $\pm$ 223.7} \\
+\texttt{ACAAS v2 -NoTTL}        & 2.044 $\pm$ 0.404 & \textbf{31.2\% / 66.2\%} & \textbf{50.7 $\pm$ 2.1} & 741.6 & \textbf{17.99\%} & 6,851.8 $\pm$ 134.6 \\
+\texttt{ACAAS v2 +KV\_TTL}      & 1.982 $\pm$ 0.505 & 28.8\% / \textbf{66.2\%} & 57.9 $\pm$ 9.3   & 796.6 & 15.14\% & 6,779.5 $\pm$ 429.5 \\
+\texttt{SGLang 0.5.9}           & 1.918 $\pm$ 0.272 &  8.8\% / 17.5\% & 136.0 $\pm$ 15.1 & 269.2 & 0.00\% & 6,519.6 $\pm$ 20.3 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:exp18} establishes three findings that sharpen the operating-regime boundaries of step-level TPOT capping and KV pinning:
+\begin{enumerate}
+  \item \textbf{Fair Cross-Engine Parity:} Under equal 16,384 KV capacity, \texttt{vLLM FCFS} still leads \texttt{SGLang 0.5.9} in overall strict goodput (2.436 vs.\ 1.918\,req/s), standard goodput (71.7\% vs.\ 51.0\%), and interactive TPOT P95 (102.8 vs.\ 141.1\,ms).
+  \item \textbf{KV-Starved Residency Trade-Off (\texttt{EXP-17} vs.\ \texttt{EXP-18}):} When KV memory slots are scarce (4.00$\times$ concurrency ceiling), \texttt{ACAAS v2 -NoTTL} triggers 3,330 step-budget caps, slashing interactive TPOT P95 by \textbf{49.0\%} (99.4 $\rightarrow$ 50.7\,ms) and increasing interactive strict/standard SLO attainment from 18.8\%/47.5\% to \textbf{31.2\%/66.2\%}, while raising tight-KV tool-pause APC hits \textbf{4.67$\times$} (3.85\% $\rightarrow$ 17.99\%). However, prolonged small-chunk prefill residency inflates interactive queueing TTFT (224.3 $\rightarrow$ 741.6\,ms, crossing the strict 600\,ms bound) and lowers aggregate throughput (98.4 $\rightarrow$ 88.8\,tok/s). Even with reduced background starvation bonuses (\texttt{+12.0}), slow draining pushed waiting background requests across the 2\,s aging cap (2,507 promotions), inflating DAG WCT (6,851.8 vs.\ 6,022.0\,ms for \texttt{vLLM Priority}). Thus, dynamic TPOT capping excels when KV capacity is ample (\texttt{EXP-17}) and should relax automatically under sustained high KV occupancy.
+  \item \textbf{Tool-Pause \texttt{KV\_TTL} Pinning Boundary:} Wrapping \texttt{KVCacheManager.free()} resolved zero-tag instrumentation (\texttt{3,274} blocks tagged, \texttt{461} evictions deferred). Nevertheless, pinning cooled blocks inside a 16k pool smaller than the active distractor working set slightly reduced follow-up APC (17.99\% $\rightarrow$ 15.14\%) and increased follow-up TTFT (2,551 $\rightarrow$ 2,688\,ms) compared to admission pacing alone (\texttt{ACAAS v2 -NoTTL}).
+\end{enumerate}
+
+\section{Threats to Validity and Conclusion}
+\paragraph{Threats to Validity.}
+First, our \texttt{vLLM}/\texttt{SGLang} evaluation studies \texttt{Qwen/Qwen3-8B} (\texttt{BF16}) on a single NVIDIA A40 GPU; smaller/larger models (\texttt{0.6B}/\texttt{4B} \texttt{vLLM} sweeps were omitted in \texttt{EXP-18} due to budget constraints), quantized weights, or multi-node disaggregated clusters may shift optimal $\gamma_{\text{slo}}$ and KV-relaxation thresholds. Second, SWE-bench and Exgentic traces replay deterministic length/pause distributions rather than live container tool execution.
+
+\paragraph{Conclusion.}
+We demonstrated that step-level TPOT prefill capping inside an unmodified \texttt{vLLM V1} scheduler delivers non-overlapping +12.2\% to +23.9\% strict SLO goodput improvements under normal KV capacity (\texttt{EXP-17}) and -49.0\% interactive TPOT P95 / +12.4\,pp interactive strict SLO under extreme 16k KV scarcity (\texttt{EXP-18}) without sacrificing greedy determinism, while candidly establishing the limits of external proxies, redundant coalescing, memory-starved pinning, and unrelaxed chunk capping under severe KV pressure. We release \texttt{agent-infer} and \texttt{vllm-acaas} under Apache-2.0.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

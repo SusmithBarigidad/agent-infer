@@ -150,6 +150,7 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         self.enable_tpot_cap = os.environ.get("ACAAS_ENABLE_TPOT_CAP", "1") != "0"
         self.enable_agent_meta = os.environ.get("ACAAS_ENABLE_AGENT_META", "1") != "0"
         self.enable_kv_ttl = os.environ.get("ACAAS_ENABLE_KV_TTL", "0") == "1"
+        self.kv_ttl_pressure_limit = float(os.environ.get("ACAAS_KV_TTL_PRESSURE_LIMIT", "0.90"))
         self.enable_starvation = os.environ.get("ACAAS_ENABLE_STARVATION", "1") != "0"
 
         cfg = AcaasConfig()
@@ -203,7 +204,7 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         def _ttl_popleft() -> Any:
             blk = orig_popleft()
             kv_pressure = sched._kv_utilization()
-            if kv_pressure < 0.85 and sched._retain_until_by_block_id:
+            if kv_pressure < sched.kv_ttl_pressure_limit and sched._retain_until_by_block_id:
                 now = time.monotonic()
                 skips = 0
                 while skips < 16:
@@ -230,6 +231,18 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
                     return []
                 return [_ttl_popleft() for _ in range(n)]
             fq.popleft_n = _ttl_popleft_n
+
+        # Wrap KVCacheManager.free(request) so blocks are tagged BEFORE normal EOS release.
+        orig_free = getattr(mgr, "free", None)
+        if callable(orig_free):
+            def _ttl_free(request: Any, *f_args: Any, **f_kwargs: Any) -> Any:
+                rid = str(getattr(request, "request_id", ""))
+                if rid:
+                    meta = sched._meta.pop(rid, None) or _extract_agent_meta(request)
+                    sched._tag_retained_blocks(rid, meta)
+                return orig_free(request, *f_args, **f_kwargs)
+            mgr.free = _ttl_free
+
         self._kv_ttl_hooked = True
 
     def add_request(self, request: Any) -> None:
@@ -385,7 +398,8 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
         admissible: List[Tuple[float, int, Any]] = []
         deferred: List[Any] = []
         min_cap: Optional[int] = None
-        any_starv = False
+        urgent_starv = False
+        bg_starv = False
 
         for idx, req in enumerate(waiting_list):
             rid = str(getattr(req, "request_id", id(req)))
@@ -435,7 +449,10 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
 
             ev = self.acaas_engine.evaluate_admission(req_obs, sys_obs, self.cost_model)
             if ev.starvation_promoted:
-                any_starv = True
+                if req_obs.user_priority < 0 and req_obs.critical_path_tokens == 0:
+                    bg_starv = True
+                else:
+                    urgent_starv = True
                 self._stats["starvation_promotions_total"] += 1
             if ev.defer:
                 self._stats["deferred_decisions_total"] += 1
@@ -465,7 +482,7 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
             if (
                 self.enable_tpot_cap
                 and orig_budget is not None
-                and not any_starv
+                and not urgent_starv
                 and sys_obs.running_decode_count > 0
                 and sys_obs.min_active_tpot_slo_us is not None
             ):
@@ -479,6 +496,8 @@ class AcaasV1Scheduler(_BaseVllmScheduler):
                         sys_obs.gpu_batch_occupancy,
                         self.acaas_engine.min_chunk_tokens,
                     )
+                if bg_starv:
+                    cap = max(cap, self.acaas_engine.min_chunk_tokens)
                 effective_budget = max(sys_obs.running_decode_count, 1) + cap
                 if cap >= 0 and effective_budget < orig_budget:
                     setattr(self, budget_attr, effective_budget)

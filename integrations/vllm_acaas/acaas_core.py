@@ -400,7 +400,10 @@ class AcaasDecisionEngine:
         )
         pri = max(-10, min(10, req.user_priority))
         priority_term = self.cfg.w_user_priority * float(pri)
-        starvation_bonus = 100.0 if starvation_promoted else 0.0
+        if starvation_promoted:
+            starvation_bonus = 12.0 if (req.user_priority < 0 and req.critical_path_tokens == 0) else 100.0
+        else:
+            starvation_bonus = 0.0
         score = starvation_bonus + cp_term + slo_term + cache_term + age_term + priority_term
 
         if cp_term >= cache_term and cp_term > 0.25:
