@@ -236,3 +236,34 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 - **Tight KV Pressure (`--kv-blocks 512 --max-prefill-tokens 512`)**:
   - Completed `100%` of requests across all 6 workloads under **`1,343` physical KV evictions** and **`6` preemptions** with **`99` coalesced requests**, **`121,648` avoided tokens**, **`0` failed coalescing attempts**, and **`0` leaked pins**.
 - **Unchanged Remaining GPU Kernel Gap**: On decode-heavy batched workloads (`cold_c64`, `shared_prefix_burst_c32`), `PagedCandleQwen3Executor`'s per-sequence CUDA loop still collapses **4.9x** from `C=32` (`291.4 ms` TPOT) to `C=64` (`1,437.5 ms` TPOT), trailing `vLLM` (`75.1 ms`) and `SGLang` (`66.6 ms`) by `10x–19x` — confirming batched CUDA/FlashInfer kernel execution as the decisive target for **Phase 3**.
+
+---
+
+## 10. Phase 3 Physical NVIDIA A40 Batched CUDA Kernels & CUDA Graphs (`EXP-13` & `EXP-14`)
+
+> **Physical NVIDIA A40 (`gc8ljqgh62r0ow`, `46,068 MiB`, CUDA `12.8`, terminated cleanly; balance `$6.9250`)**: Profiled before/after with Nsight Systems (`nsys`), evaluated `Stage 1` (fused projections + no event tracking + GPU argmax), `Stage 3` (batched `sm_86` paged decode Split-K + ragged prefill + fused RoPE/KV-write + `silu_and_mul`), and `Stage 4` (+ bucketed CUDA Graph decode capture/replay) across `Qwen/Qwen3-8B` and `Qwen/Qwen3-0.6B` (`BF16`). Full data in [EXP-13](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-13_nsight_profile_and_batched_cuda_kernels.md) and [EXP-14](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-14_cuda_graphs_and_engine_comparison.md).
+
+### 10A. Nsight Systems Before (`EXP-12` `C=1..32`) vs. After (`Stage 4` `C=1..64`)
+
+- **GPU Kernel Time & Launches**: `14,067.7 ms -> 7,491.5 ms` (`-46.7%` despite adding `C=64`); `cuLaunchKernel` + `cudaLaunchKernel` cut **12.1x** (`1,679,200 -> 138,624` + `152 cudaGraphLaunch_v10000` across `7` captured buckets).
+- **Event & Memory Overhead**: `cuEventCreate`/`cuEventDestroy_v2` cut from `2,708,836 -> 0` (`100%` eliminated); `cuMemAllocAsync`/`cuMemFreeAsync` cut **9.8x** (`1,354,418 -> 138,751`); DtoH transfers cut **99.9999%** (`29,089.667 MB -> 0.018 MB`).
+- **Kernel Mix Shift**: Per-sequence KV copies (`copy2d_bf16` + `ucopy_bf16` + `is_u32_bf16`) dropped from **`42.8%` (`6,012.4 ms`) -> `12.8%` (`954.8 ms`)**, while CUTLASS/Ampere Tensor-Core GEMMs rose from `39.5% -> 64.0%`.
+
+### 10B. Stage Progression & Head-to-Head Engine Summary (`Qwen3-8B` & `Qwen3-0.6B`, `BF16`)
+
+| Model / Workload | `EXP-12` Baseline | `Stage 1` Fused Proj | `Stage 3` Batched Paged CUDA | `Stage 4` (+ CUDA Graphs) | `vLLM 0.34.0` | `SGLang 0.5.9` | Speedup vs `EXP-12` | Gap vs `vLLM` / `SGL` |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `8B` `cold_c1` (tok/s / wall) | 26.5 / 1,432.6 ms | 26.6 / 1,430.3 ms | 29.7 / 1,280.3 ms | **30.3** / 1,253.2 ms | 31.9 / 1,191.3 ms | 32.2 / 1,181.0 ms | **1.14x** | **1.05x** / **1.06x** |
+| `8B` `cold_c16` | 104.2 / 5,834.2 ms | 114.7 / 5,302.4 ms | 242.2 / 2,510.6 ms | **243.2** / 2,499.4 ms | 302.6 / 2,009.5 ms | 311.0 / 1,955.1 ms | **2.33x** | **1.24x** / **1.28x** |
+| `8B` `cold_c64` | 41.6 / 58,402.2 ms | 137.9 / 17,612.1 ms | 370.9 / 6,554.0 ms | **372.5** / 6,526.5 ms | 524.0 / 4,641.3 ms | 550.6 / 4,417.2 ms | **8.95x** | **1.41x** / **1.48x** |
+| `8B` `parallel_subagents_c32` | 75.3 / 20,302.3 ms | — | **350.8** / 4,358.2 ms | 345.7 / 4,425.8 ms | 712.1 / 2,155.4 ms | 607.2 / 2,529.7 ms | **4.59x** wall | 2.05x / 1.75x |
+| `8B` `sequential_agent_dag` | 45.9 / 7,993.3 ms | — | 74.8 / 4,922.5 ms | **73.4** / 4,798.3 ms | 95.5 / 4,105.7 ms | 91.2 / 3,958.5 ms | **1.67x** wall | **1.17x** / **1.21x** |
+| `8B` `mixed_prefill_decode` | 53.8 / 9,246.7 ms | — | **105.1** / 4,766.3 ms | 70.6 / 7,094.2 ms | 180.2 / 2,780.2 ms | 185.7 / 2,692.6 ms | 1.95x (S3) / 1.30x (S4) | 2.55x / 2.63x (S4) |
+| `0.6B` `cold_c1` | 109.6 / 246.4 ms | — | 174.2 / 155.0 ms | **194.0** / 139.2 ms | 213.5 / 126.5 ms | 229.3 / 117.8 ms | **1.77x** | 1.10x / 1.18x |
+| `0.6B` `cold_c8` | 170.3 / 1,339.0 ms | — | 691.1 / 368.9 ms | **685.6** / 319.4 ms | 879.8 / 266.0 ms | 456.5 / 499.5 ms | **4.19x** wall | 1.20x vLLM / **0.64x SGL** *(1.56x faster)* |
+| `0.6B` `cold_c64` | 51.3 / 34,681.2 ms | — | 1,258.0 / 1,459.5 ms | **1,281.6** / 1,458.3 ms | 2,802.1 / 618.8 ms | 1,858.1 / 949.4 ms | **24.98x** (`23.78x` wall) | 2.36x / 1.54x |
+| `0.6B` `parallel_subagents_c32` | 121.9 / 12,000.2 ms | — | **1,104.0** / 1,354.2 ms | 1,066.0 / 1,411.8 ms | 3,049.2 / 479.8 ms | 2,933.1 / 502.9 ms | **8.74x** | 2.94x / 2.81x |
+
+- **Output Correctness**: **10/10** greedy outputs (`Qwen3-8B` & `Qwen3-0.6B` Stage 3 & Stage 4) match `vLLM 0.34.0` and `SGLang 0.5.9` character-for-character (`rust_code` on `8B` stops earlier at `117` chars vs `vLLM` `144`, identical over `0..117`).
+- **Prefix Reuse & Scheduling**: `129,856` reused prefix tokens on `8B Stage 4` (`129,872` on `0.6B`) with `0` redundant prefill tokens and `36 µs` (`8B`) / `21 µs` (`0.6B`) P50 scheduler overhead.
+- **Honest Diagnostic Caveats**: (1) Upstream FlashInfer HEAD C++ build (`FLASHINFER_INCLUDE_DIR`) failed with 15 errors (`DefaultAttention` removed, changed `BatchDecodeParams`, `fastdiv.cuh`), so Stage 3/4 use our custom SM_86 kernels; (2) `ncu` returned `ERR_NVGPUCTRPERM` inside the RunPod container; (3) CUDA Graph decode bucket instantiation regressed `mixed_prefill_decode` (`4.77s -> 7.09s`) relative to Stage 3; (4) `long_prefills` (`len > 16`) still retain `index_select`+`repeat_kv` Candle overhead explaining the remaining `1.4x–2.9x` gap on bursty prefill/decode workloads vs FlashAttention-2/FlashInfer.

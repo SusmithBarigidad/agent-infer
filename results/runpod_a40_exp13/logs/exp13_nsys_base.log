@@ -1,0 +1,3 @@
+[2m2026-11-29T23:33:58.729058Z[0m [32m INFO[0m [2minference_server[0m[2m:[0m agent-infer server listening on http://127.0.0.1:8080 (backend=paged-candle-cuda, device=cuda, model=Qwen/Qwen3-8B)
+[2m2026-11-29T23:35:44.053464Z[0m [32m INFO[0m [2minference_server[0m[2m:[0m shutdown signal received
+Collecting data...

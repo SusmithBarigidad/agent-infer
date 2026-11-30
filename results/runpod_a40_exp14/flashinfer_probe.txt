@@ -1,0 +1,229 @@
+Cloning into '/tmp/flashinfer'...
+Updating files:  21% (3352/15872)Updating files:  22% (3492/15872)Updating files:  23% (3651/15872)Updating files:  24% (3810/15872)Updating files:  25% (3968/15872)Updating files:  26% (4127/15872)Updating files:  27% (4286/15872)Updating files:  28% (4445/15872)Updating files:  29% (4603/15872)Updating files:  30% (4762/15872)Updating files:  31% (4921/15872)Updating files:  32% (5080/15872)Updating files:  33% (5238/15872)Updating files:  34% (5397/15872)Updating files:  35% (5556/15872)Updating files:  36% (5714/15872)Updating files:  37% (5873/15872)Updating files:  38% (6032/15872)Updating files:  39% (6191/15872)Updating files:  40% (6349/15872)Updating files:  41% (6508/15872)Updating files:  42% (6667/15872)Updating files:  43% (6825/15872)Updating files:  44% (6984/15872)Updating files:  45% (7143/15872)Updating files:  46% (7302/15872)Updating files:  47% (7460/15872)Updating files:  47% (7567/15872)Updating files:  48% (7619/15872)Updating files:  49% (7778/15872)Updating files:  50% (7936/15872)Updating files:  51% (8095/15872)Updating files:  52% (8254/15872)Updating files:  53% (8413/15872)Updating files:  54% (8571/15872)Updating files:  55% (8730/15872)Updating files:  56% (8889/15872)Updating files:  57% (9048/15872)Updating files:  58% (9206/15872)Updating files:  59% (9365/15872)Updating files:  60% (9524/15872)Updating files:  61% (9682/15872)Updating files:  62% (9841/15872)Updating files:  63% (10000/15872)Updating files:  64% (10159/15872)Updating files:  65% (10317/15872)Updating files:  66% (10476/15872)Updating files:  67% (10635/15872)Updating files:  68% (10793/15872)Updating files:  69% (10952/15872)Updating files:  70% (11111/15872)Updating files:  71% (11270/15872)Updating files:  72% (11428/15872)Updating files:  73% (11587/15872)Updating files:  74% (11746/15872)Updating files:  75% (11904/15872)Updating files:  76% (12063/15872)Updating files:  77% (12222/15872)Updating files:  78% (12381/15872)Updating files:  79% (12539/15872)Updating files:  79% (12667/15872)Updating files:  80% (12698/15872)Updating files:  81% (12857/15872)Updating files:  82% (13016/15872)Updating files:  83% (13174/15872)Updating files:  84% (13333/15872)Updating files:  85% (13492/15872)Updating files:  86% (13650/15872)Updating files:  87% (13809/15872)Updating files:  88% (13968/15872)Updating files:  89% (14127/15872)Updating files:  90% (14285/15872)Updating files:  91% (14444/15872)Updating files:  92% (14603/15872)Updating files:  93% (14761/15872)Updating files:  94% (14920/15872)Updating files:  95% (15079/15872)Updating files:  96% (15238/15872)Updating files:  97% (15396/15872)Updating files:  98% (15555/15872)Updating files:  99% (15714/15872)Updating files: 100% (15872/15872)Updating files: 100% (15872/15872), done.
+total 840
+drwxr-xr-x  8 root root   4096 Nov 29 23:42 .
+drwxr-xr-x 12 root root   4096 Nov 29 23:42 ..
+-rw-r--r--  1 root root  17795 Nov 29 23:42 batch_pod.cuh
+drwxr-xr-x  6 root root    140 Nov 29 23:42 blackwell
+-rw-r--r--  1 root root  35003 Nov 29 23:42 cascade.cuh
+-rw-r--r--  1 root root   6509 Nov 29 23:42 cutlass_mla.cuh
+-rw-r--r--  1 root root  54579 Nov 29 23:42 decode.cuh
+-rw-r--r--  1 root root  24843 Nov 29 23:42 decode_mla_cute_sm80.cuh
+-rw-r--r--  1 root root   8705 Nov 29 23:42 default_decode_params.cuh
+-rw-r--r--  1 root root  14187 Nov 29 23:42 default_prefill_params.cuh
+-rw-r--r--  1 root root   1785 Nov 29 23:42 heap.h
+drwxr-xr-x  3 root root   4096 Nov 29 23:42 hopper
+-rw-r--r--  1 root root  13503 Nov 29 23:42 hopper.cuh
+-rw-r--r--  1 root root    922 Nov 29 23:42 mask.cuh
+-rw-r--r--  1 root root  62166 Nov 29 23:42 mla.cuh
+-rw-r--r--  1 root root  63433 Nov 29 23:42 mla_hopper.cuh
+-rw-r--r--  1 root root   2365 Nov 29 23:42 mla_params.cuh
+drwxr-xr-x  3 root root    191 Nov 29 23:42 mla_swa_sm90
+-rw-r--r--  1 root root  35112 Nov 29 23:42 persistent.cuh
+-rw-r--r--  1 root root   3951 Nov 29 23:42 persistent_template.cuh
+-rw-r--r--  1 root root  21769 Nov 29 23:42 pod.cuh
+-rw-r--r--  1 root root 285768 Nov 29 23:42 prefill.cuh
+drwxr-xr-x  2 root root     58 Nov 29 23:42 prims_ts
+-rw-r--r--  1 root root  41165 Nov 29 23:42 qsa_sparse_paged.cuh
+-rw-r--r--  1 root root  90991 Nov 29 23:42 scheduler.cuh
+drwxr-xr-x  3 root root     43 Nov 29 23:42 sm120
+drwxr-xr-x  9 root root    140 Nov 29 23:42 sparse_mla_sm120
+-rw-r--r--  1 root root   2770 Nov 29 23:42 state.cuh
+-rw-r--r--  1 root root   5118 Nov 29 23:42 variant_helper.cuh
+-rw-r--r--  1 root root   3223 Nov 29 23:42 variants.cuh
+    Checking cfg-if v1.0.5
+    Checking libc v0.2.191
+    Checking zerocopy v0.8.66
+    Checking libm v0.2.16
+    Checking crossbeam-utils v0.8.23
+    Checking bytemuck v1.25.2
+    Checking once_cell v1.21.4
+    Checking serde_core v1.0.229
+    Checking bitflags v2.13.2
+    Checking either v1.19.0
+    Checking memchr v2.8.3
+    Checking raw-cpuid v11.6.0
+    Checking reborrow v0.5.5
+    Checking pulp-wasm-simd-flag v0.1.1
+    Checking crossbeam-epoch v0.9.21
+    Checking dyn-stack v0.13.2
+    Checking regex-syntax v0.8.12
+    Checking crossbeam-deque v0.8.8
+    Checking aho-corasick v1.1.5
+    Checking rayon-core v1.13.0
+    Checking getrandom v0.3.4
+    Checking num-traits v0.2.19
+    Checking rayon v1.12.0
+    Checking rand_core v0.9.5
+    Checking getrandom v0.4.3
+    Checking smallvec v1.16.6
+    Checking itoa v1.0.19
+    Checking bit-vec v0.8.0
+    Checking num-complex v0.4.6
+    Checking equivalent v1.0.3
+    Checking zmij v1.0.23
+    Checking bit-set v0.8.0
+    Checking minimal-lexical v0.2.1
+    Checking linux-raw-sys v0.12.1
+    Checking scopeguard v1.2.0
+    Checking pulp v0.22.3
+    Checking lock_api v0.4.14
+    Checking serde v1.0.229
+    Checking nom v7.1.3
+    Checking serde_json v1.0.154
+    Checking rustix v1.1.6
+    Checking regex-automata v0.4.19
+    Checking thiserror v2.0.21
+    Checking parking_lot_core v0.9.12
+    Checking castaway v0.2.4
+    Checking itertools v0.14.0
+    Checking unicode-segmentation v1.13.3
+    Checking fastrand v2.5.0
+    Checking base64 v0.13.1
+    Checking allocator-api2 v0.2.22
+    Checking static_assertions v1.1.0
+    Checking ryu v1.0.23
+    Checking hashbrown v0.17.2
+    Checking stable_deref_trait v1.2.1
+    Checking ppv-lite86 v0.2.21
+    Checking foldhash v0.2.0
+    Checking ahash v0.8.15
+    Checking hashbrown v0.16.1
+    Checking spm_precompiled v0.1.4
+    Checking rand_chacha v0.9.0
+    Checking compact_str v0.9.1
+    Checking tempfile v3.27.0
+    Checking rand v0.9.5
+    Checking indexmap v2.14.2
+    Checking macro_rules_attribute v0.2.3
+    Checking monostate v0.1.18
+    Checking zeroize v1.9.2
+    Checking rayon-cond v0.4.0
+    Checking zerofrom v0.1.8
+    Checking parking_lot v0.12.5
+    Checking derive_builder v0.20.2
+    Checking constant_time_eq v0.6.2
+    Checking crc32fast v1.5.6
+    Checking esaxx-rs v0.1.10
+    Checking dary_heap v0.3.9
+    Checking unicode-normalization-alignments v0.1.12
+    Checking libloading v0.9.1
+    Checking daachorse v3.0.3
+    Checking typed-path v0.13.0
+    Checking rand_distr v0.5.1
+    Checking unicode_categories v0.1.1
+    Checking log v0.4.35
+    Checking yoke v0.8.4
+    Checking candle-kernels v0.11.1
+    Checking safetensors v0.8.0
+    Checking memmap2 v0.9.12
+    Checking num_cpus v1.17.0
+    Checking half v2.7.1
+    Checking byteorder v1.5.0
+    Checking tracing-core v0.1.36
+    Checking pin-project-lite v0.2.18
+    Checking serde_plain v1.0.2
+   Compiling inference-executor v0.1.0 (/workspace/agent-infer/crates/inference-executor)
+    Checking inference-memory v0.1.0 (/workspace/agent-infer/crates/inference-memory)
+    Checking rustc-hash v2.1.3
+    Checking gemm-common v0.19.0
+    Checking float8 v0.7.0
+    Checking tracing v0.1.44
+    Checking regex v1.13.2
+    Checking fancy-regex v0.17.0
+    Checking fancy-regex v0.19.2
+    Checking zip v9.9.0
+    Checking cudarc v0.19.10
+    Checking gemm-f32 v0.19.0
+    Checking gemm-f64 v0.19.0
+    Checking gemm-c32 v0.19.0
+    Checking gemm-c64 v0.19.0
+    Checking tokenizers v0.23.2
+    Checking gemm-f16 v0.19.0
+    Checking gemm v0.19.0
+    Checking candle-core v0.11.1
+error: failed to run custom build command for `inference-executor v0.1.0 (/workspace/agent-infer/crates/inference-executor)`
+
+Caused by:
+  process didn't exit successfully: `/tmp/target/release/build/inference-executor/0afa53348324bac5/out/build_script_build` (exit status: 101)
+  --- stdout
+  cargo:rustc-check-cfg=cfg(has_flashinfer)
+  cargo:rerun-if-changed=kernels/paged_attention.cu
+  cargo:rerun-if-changed=kernels/cuda_graph_ffi.cu
+  cargo:rerun-if-changed=kernels/flashinfer_bridge.cu
+  cargo:rerun-if-env-changed=CUDA_HOME
+  cargo:rerun-if-env-changed=CUDA_PATH
+  cargo:rerun-if-env-changed=CUDA_COMPUTE_CAP
+  cargo:rerun-if-env-changed=FLASHINFER_INCLUDE_DIR
+
+  --- stderr
+
+  thread 'main' (10055) panicked at crates/inference-executor/build.rs:92:9:
+  nvcc failed compiling kernels/flashinfer_bridge.cu:
+  stdout:
+
+  stderr:
+  /tmp/flashinfer/include/flashinfer/attention/../fastdiv.cuh(39): error: qualified name is not allowed
+      cuda::fast_mod_div<uint32_t> impl_;
+      ^
+
+  /tmp/flashinfer/include/flashinfer/attention/../fastdiv.cuh(39): error: this declaration has no storage class or type specifier
+      cuda::fast_mod_div<uint32_t> impl_;
+      ^
+
+  /tmp/flashinfer/include/flashinfer/attention/../fastdiv.cuh(39): error: expected a ";"
+      cuda::fast_mod_div<uint32_t> impl_;
+                        ^
+
+  /tmp/flashinfer/include/flashinfer/attention/../fastdiv.cuh(27): error: "impl_" is not a nonstatic data member or base class of class "flashinfer::uint_fastdiv"
+      __attribute__((host)) __attribute__((device)) uint_fastdiv() : impl_(1), d_(0) {}
+                                                                     ^
+
+  /tmp/flashinfer/include/flashinfer/attention/../fastdiv.cuh(29): error: "impl_" is not a nonstatic data member or base class of class "flashinfer::uint_fastdiv"
+      __attribute__((host)) uint_fastdiv(uint32_t d) : impl_(d ? d : 1), d_(d) {}
+                                                       ^
+
+  /tmp/flashinfer/include/flashinfer/attention/../fastdiv.cuh(34): error: identifier "impl_" is undefined
+        q = n / impl_;
+                ^
+
+  kernels/flashinfer_bridge.cu(49): error: namespace "flashinfer" has no member "BatchDecodeParams"
+        flashinfer::BatchDecodeParams<DType, DType, DType, int32_t> params(
+                    ^
+
+  kernels/flashinfer_bridge.cu(49): error: type name is not allowed
+        flashinfer::BatchDecodeParams<DType, DType, DType, int32_t> params(
+                                      ^
+
+  kernels/flashinfer_bridge.cu(49): error: type name is not allowed
+        flashinfer::BatchDecodeParams<DType, DType, DType, int32_t> params(
+                                             ^
+
+  kernels/flashinfer_bridge.cu(49): error: type name is not allowed
+        flashinfer::BatchDecodeParams<DType, DType, DType, int32_t> params(
+                                                    ^
+
+  kernels/flashinfer_bridge.cu(49): error: type name is not allowed
+        flashinfer::BatchDecodeParams<DType, DType, DType, int32_t> params(
+                                                           ^
+
+  kernels/flashinfer_bridge.cu(49): error: identifier "params" is undefined
+        flashinfer::BatchDecodeParams<DType, DType, DType, int32_t> params(
+                                                                    ^
+
+  kernels/flashinfer_bridge.cu(67): error: namespace "flashinfer" has no member "DefaultAttention"
+            flashinfer::DefaultAttention<false, false, false, false>,
+                        ^
+
+  kernels/flashinfer_bridge.cu(68): error: qualified name is not allowed
+            flashinfer::BatchDecodeParams<DType, DType, DType, int32_t>
+            ^
+
+  kernels/flashinfer_bridge.cu(68): error: expected a ";"
+            flashinfer::BatchDecodeParams<DType, DType, DType, int32_t>
+                                         ^
+
+  15 errors detected in the compilation of "kernels/flashinfer_bridge.cu".
+
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...

@@ -1,0 +1,22 @@
+   Compiling cudarc v0.19.10
+   Compiling candle-kernels v0.11.1
+   Compiling inference-executor v0.1.0 (/workspace/agent-infer/crates/inference-executor)
+   Compiling candle-core v0.11.1
+   Compiling candle-nn v0.11.1
+   Compiling candle-transformers v0.11.1
+   Compiling inference-scheduler v0.1.0 (/workspace/agent-infer/crates/inference-scheduler)
+   Compiling inference-server v0.1.0 (/workspace/agent-infer/crates/inference-server)
+   Compiling inference-bench v0.1.0 (/workspace/agent-infer/crates/inference-bench)
+    Finished `release` profile [optimized] target(s) in 1m 34s
+     Running tests/perf_regression.rs (/tmp/target/release/build/inference-bench/0c381a198271af02/out/perf_regression-0c381a198271af02)
+
+running 6 tests
+test test_strict_tenant_model_adapter_rope_isolation ... ok
+test test_deterministic_outputs_across_cache_modes ... ok
+test test_perf_regression_warm_prefix_and_scheduler_budget ... ok
+test test_paged_candle_coalesced_prefix_sharing_and_isolation_cuda ... ok
+test test_real_qwen3_bpe_three_token_chat_header_coalescing ... ok
+test test_paged_candle_coalesced_prefix_sharing_and_isolation_cpu ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+

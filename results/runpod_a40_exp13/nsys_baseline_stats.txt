@@ -1,0 +1,118 @@
+Generating SQLite file /tmp/nsys_baseline_v2.sqlite from /tmp/nsys_baseline_v2.nsys-rep
+Processing [/tmp/nsys_baseline_v2.sqlite] with [/opt/nvidia/nsight-compute/2025.1.1/host/target-linux-x64/reports/cuda_api_sum.py]... 
+
+ ** CUDA API Summary (cuda_api_sum):
+
+ Time (%)  Total Time (ns)  Num Calls   Avg (ns)    Med (ns)   Min (ns)   Max (ns)   StdDev (ns)               Name             
+ --------  ---------------  ---------  -----------  ---------  --------  ----------  -----------  ------------------------------
+     31.4       7312097696    1524625       4796.0     3075.0      2347  1548142941    1254100.6  cuLaunchKernel                
+     27.2       6333907022     362782      17459.3     3132.0      2162  1846343816    3118014.4  cuMemcpyHtoDAsync_v2          
+     19.8       4625727034       1919    2410488.3  1739759.0    196410    21934823    3354052.1  cuMemcpyDtoHAsync_v2          
+      5.5       1289534750    1354418        952.1      706.0       357    10201277      31605.6  cuMemAllocAsync               
+      4.2        990290352    1354418        731.2      706.0       440       42123        234.7  cuMemFreeAsync                
+      3.4        791045518          4  197761379.5     3581.0      1930   791036426  395516697.7  cudaDeviceSynchronize         
+      2.8        645715063     154575       4177.4     3969.0      3103     6185619      16606.1  cudaLaunchKernel              
+      2.7        619693194    2708836        228.8      200.0       138     2902309       2807.5  cuEventCreate                 
+      2.1        498016533    2708836        183.8      154.0       103     3284713       3929.4  cuEventDestroy_v2             
+      0.2         55111156          7    7873022.3  4956275.0    644229    22393332    7975627.1  cuModuleLoadData              
+      0.2         42014891         14    3001063.6  2819035.5    127942     5517039    1724202.0  cuLibraryLoadData             
+      0.2         35775853      10440       3426.8     3062.0      2163       25639       1199.2  cudaMemsetAsync               
+      0.1         30009173      10728       2797.3     2497.0      1917       16998        904.6  cudaEventRecord               
+      0.1         18717456      18504       1011.5      346.0       227     4754771      41522.6  cuKernelGetFunction           
+      0.0          6344584      53928        117.6      105.0        75        5763         68.2  cuStreamGetCaptureInfo_v2     
+      0.0          5821831          7     831690.1  1062157.0    153090     1512467     587426.7  cuModuleUnload                
+      0.0          3282705          9     364745.0    35570.0       213     2160669     721308.7  cudaFree                      
+      0.0           955264         72      13267.6     8231.5      6882       70793      11982.2  cuMemsetD8Async               
+      0.0           241657          3      80552.3   103019.0      4313      134325      67855.3  cudaMalloc                    
+      0.0           216523       1257        172.3      144.0        74        3095        122.3  cuGetProcAddress_v2           
+      0.0            83159         29       2867.6     1219.0       494        7404       2680.3  cuLibraryGetKernel            
+      0.0            28899         18       1605.5     1408.5       450        7896       1627.4  cudaEventDestroy              
+      0.0            21645         18       1202.5      731.5       485        8831       1910.8  cudaEventCreateWithFlags      
+      0.0            15262          2       7631.0     7631.0      5120       10142       3551.1  cudaEventQuery                
+      0.0             8174          5       1634.8     1808.0       933        2422        646.3  cuInit                        
+      0.0             3696          2       1848.0     1848.0       945        2751       1277.0  cuCtxSetCurrent               
+      0.0             1377          2        688.5      688.5       361        1016        463.2  cudaGetDriverEntryPoint_v11030
+      0.0              354          3        118.0      108.0        95         151         29.3  cuModuleGetLoadingMode        
+
+Processing [/tmp/nsys_baseline_v2.sqlite] with [/opt/nvidia/nsight-compute/2025.1.1/host/target-linux-x64/reports/cuda_gpu_kern_sum.py]... 
+
+ ** CUDA GPU Kernel Summary (cuda_gpu_kern_sum):
+
+ Time (%)  Total Time (ns)  Instances  Avg (ns)   Med (ns)   Min (ns)  Max (ns)  StdDev (ns)                                                  Name                                                
+ --------  ---------------  ---------  ---------  ---------  --------  --------  -----------  ----------------------------------------------------------------------------------------------------
+     19.2       2694208491     829296     3248.8     3744.0      1408     16544       1312.4  copy2d_bf16                                                                                         
+     14.4       2024032500     218808     9250.3    10528.0      2944     38657       5166.8  ucopy_bf16                                                                                          
+      9.2       1294233153     139156     9300.6     9568.0      2496    155425       1300.3  is_u32_bf16                                                                                         
+      8.7       1220729793       6094   200316.7   183969.0    180961   2189803     172924.6  ampere_bf16_s16816gemm_bf16_64x64_ldg8_f2f_stages_64x5_tn                                           
+      6.2        878746130        720  1220480.7  1705560.0     91936   1726184     636678.2  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_relu_bf16_256x128_32x3_tn_align8>(T1::Par…
+      5.1        712358741        756   942273.5   649171.0    338018   1751848     512074.5  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_relu_bf16_128x256_32x3_tn_align8>(T1::Par…
+      4.3        599247427       7380    81198.8    64193.0     23424    203457      66177.6  ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x5_tn                                 
+      3.7        516617372       4536   113892.7    69376.0     64513    210337      65487.8  ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x6_tn                                 
+      3.4        476341649       2304   206745.5   206625.0    205121    210113        766.5  ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_64x3_tn                                          
+      3.4        474139605       3996   118653.6    69376.0     64896    211617      66640.5  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_relu_bf16_64x64_64x6_tn_align8>(T1::Param…
+      3.1        437909938      67032     6532.8     6560.0      4672      8640        726.4  std::enable_if<T7, void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv…
+      3.1        431287863      69444     6210.6     5505.0      1536     56640       6966.8  softmax_bf16                                                                                        
+      2.1        292240615     138888     2104.1     2016.0      1696     10208        851.0  rope_bf16                                                                                           
+      2.1        291170427      11808    24658.7     2784.0      2208    133697      43548.5  badd_bf16                                                                                           
+      1.2        167508208      29268     5723.3     5792.0      2112      6752        432.1  std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __n…
+      1.1        157298451      69444     2265.1     1440.0      1408     36352       4910.2  affine_bf16                                                                                         
+      1.1        154212894      29232     5275.5     5248.0      4224      7680        346.6  std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __n…
+      1.1        153598811      19430     7905.2     4224.0      2976    111104      16832.6  rmsnorm_bf16                                                                                        
+      0.9        120956484       4824    25073.9     3392.0      2496    396290      83080.6  bmul_bf16                                                                                           
+      0.8        110363969        540   204377.7   170273.0    167969    590467     103810.7  ampere_bf16_s1688gemm_bf16_128x128_ldg8_f2f_stages_32x1_tn                                          
+      0.8        107533122         49  2194553.5  2194538.0   2189675   2203787       2772.0  void gemv2T_kernel_val<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, (int)128, (int…
+      0.7        104705221        327   320199.5    43552.0     42848   2355947     746941.1  ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_stages_32x6_tn                                          
+      0.7         93942227       4824    19473.9     3424.0      3008    295745      61530.6  usilu_bf16                                                                                          
+      0.6         88684836        324   273718.6   167137.0    166048    490690     151255.6  ampere_bf16_s16816gemm_bf16_128x128_ldg8_f2f_stages_32x5_tn                                         
+      0.5         71132918        216   329319.1   329441.0    325185    334050       1737.7  ampere_bf16_s16816gemm_bf16_256x128_ldg8_f2f_stages_32x3_tn                                         
+      0.5         67085679       3024    22184.4    22176.0     21344     23296        302.7  ampere_bf16_s16816gemm_bf16_64x64_ldg8_f2f_stages_64x6_tn                                           
+      0.4         58576012       8784     6668.5     6752.0      5696      7776        523.2  void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_16x16_64x2_nn_align8>(T1::Para…
+      0.4         58314684       3240    17998.4    17984.0     17376     19744        306.9  std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __n…
+      0.3         45234945       1080    41884.2    46560.0     12992     54592      10730.7  void cutlass::Kernel2<cutlass_75_tensorop_bf16_s1688gemm_bf16_64x64_tn_align1>(T1::Params)          
+      0.3         38644053        216   178907.7   178881.0    177696    180673        557.1  void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_16x16_128x1_tn_align8>(T1::Par…
+      0.2         32510240        864    37627.6    37984.0     27936     39200       1843.8  void cutlass::Kernel2<cutlass_75_tensorop_bf16_s1688gemm_bf16_128x128_nn_align1>(T1::Params)        
+      0.2         26226577        720    36425.8    39584.0     13856     41376       7958.6  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_256x128_32x3_tn_align2>(T1::Params)  
+      0.1         20603747        108   190775.4   116448.5    114881    347329     106099.5  ampere_bf16_s16816gemm_bf16_128x64_ldg8_f2f_tn                                                      
+      0.1         19445018        612    31772.9    31841.0     28768     33408        704.9  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_128x256_32x3_nn_align2>(T1::Params)  
+      0.0          6090434        134    45451.0    45968.0      7552    103553      37137.6  cast_bf16_f32                                                                                       
+      0.0          3582389        144    24877.7    24864.0     24192     25696        297.1  ampere_bf16_s1688gemm_bf16_64x128_sliced1x2_ldg8_f2f_tn                                             
+      0.0          2949226        144    20480.7    20480.0     19872     21088        272.0  ampere_bf16_s1688gemm_bf16_128x128_ldg8_f2f_stages_32x1_nn                                          
+      0.0          2205805         72    30636.2    30672.0     25600     35648       4560.4  void cutlass::Kernel2<cutlass_75_tensorop_bf16_s1688gemm_bf16_128x64_nn_align1>(T1::Params)         
+      0.0          2053478         72    28520.5    28481.0     27936     29248        252.6  ampere_bf16_s16816gemm_bf16_128x128_ldg8_f2f_stages_64x3_tn                                         
+      0.0          2030474        144    14100.5    14016.0     10208     18336       2759.2  void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_128x1_nn_align2>(T1::Par…
+      0.0          1966829        144    13658.5    14288.0      6880     20544       4489.2  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_64x64_32x6_nn_align2>(T1::Params)    
+      0.0          1793634        144    12455.8    12128.0      8960     16960       2691.9  void cutlass::Kernel2<cutlass_80_wmma_tensorop_bf16_s161616gemm_bf16_32x32_128x1_tn_align2>(T1::Par…
+      0.0          1773963        288     6159.6     6784.0      3584      7425       1284.4  void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, __nv_bfloat16, __nv_bfloat16, float, __nv…
+      0.0          1409541        108    13051.3    13216.0     11968     13728        469.8  void cutlass::Kernel2<cutlass_75_tensorop_bf16_s1688gemm_bf16_64x64_nn_align1>(T1::Params)          
+      0.0           580962         36    16137.8    16112.5     16000     16384        109.5  void cutlass::Kernel2<cutlass_75_tensorop_bf16_s1688gemm_bf16_64x128_nn_align1>(T1::Params)         
+      0.0           519492        216     2405.1     2400.0      2240      2528         56.4  std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __n…
+      0.0           295072         36     8196.4     8160.0      7968      8608        167.6  void cutlass::Kernel2<cutlass_80_tensorop_bf16_s16816gemm_bf16_64x64_32x6_tn_align2>(T1::Params)    
+      0.0           196288         62     3165.9     1984.0      1760     36800       6071.7  cast_f32_bf16                                                                                       
+      0.0           138561         36     3848.9     3840.0      3808      3904         22.5  void cutlass::Kernel2<cutlass_75_wmma_tensorop_bf16_s161616gemm_bf16_32x32_32x1_tn_align1>(T1::Para…
+      0.0           102177         36     2838.3     2848.0      2816      2880         16.8  void cutlass::Kernel2<cutlass_75_wmma_tensorop_bf16_s161616gemm_bf16_32x32_32x1_nn_align1>(T1::Para…
+      0.0            76096         36     2113.8     2112.0      2080      2144         17.0  void gemv2T_kernel_val<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, (int)128, (int…
+      0.0            39233          1    39233.0    39233.0     39233     39233          0.0  usin_f32                                                                                            
+      0.0            38496          1    38496.0    38496.0     38496     38496          0.0  ucos_f32                                                                                            
+      0.0            21920          1    21920.0    21920.0     21920     21920          0.0  ampere_sgemm_32x128_nn                                                                              
+      0.0             1888          1     1888.0     1888.0      1888      1888          0.0  cast_u32_f32                                                                                        
+
+Processing [/tmp/nsys_baseline_v2.sqlite] with [/opt/nvidia/nsight-compute/2025.1.1/host/target-linux-x64/reports/cuda_gpu_mem_time_sum.py]... 
+
+ ** CUDA GPU MemOps Summary (by Time) (cuda_gpu_mem_time_sum):
+
+ Time (%)  Total Time (ns)  Count   Avg (ns)   Med (ns)   Min (ns)  Max (ns)   StdDev (ns)           Operation          
+ --------  ---------------  ------  ---------  ---------  --------  ---------  -----------  ----------------------------
+     49.8       2933631219  362782     8086.5      480.0       448  211264204     566972.5  [CUDA memcpy Host-to-Device]
+     49.7       2928934666    1919  1526281.7  1401191.0     24960   10823122     791357.3  [CUDA memcpy Device-to-Host]
+      0.5         29475208   10512     2804.0     1216.0       480     240033      19513.4  [CUDA memset]               
+
+Processing [/tmp/nsys_baseline_v2.sqlite] with [/opt/nvidia/nsight-compute/2025.1.1/host/target-linux-x64/reports/cuda_gpu_mem_size_sum.py]... 
+
+ ** CUDA GPU MemOps Summary (by Size) (cuda_gpu_mem_size_sum):
+
+ Total (MB)  Count   Avg (MB)  Med (MB)  Min (MB)  Max (MB)  StdDev (MB)           Operation          
+ ----------  ------  --------  --------  --------  --------  -----------  ----------------------------
+  29089.667    1919    15.159    19.448     0.608    19.448        5.340  [CUDA memcpy Device-to-Host]
+  16415.975  362782     0.045     0.000     0.000  1244.660        3.434  [CUDA memcpy Host-to-Device]
+   9669.535   10512     0.920     0.001     0.000   134.218       11.070  [CUDA memset]               
+

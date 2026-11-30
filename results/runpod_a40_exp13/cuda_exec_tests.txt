@@ -1,0 +1,13 @@
+
+running 8 tests
+test cuda_graph::tests::bucket_capture_and_replay ... ok
+test simulated::tests::simulated_executor_models_cuda_graph_and_roofline_latency ... ok
+test speculative::tests::greedy_verification_accepts_prefix_and_rolls_back_tail ... ok
+test candle_qwen3::tests::cpu_incremental_kv_matches_full_prefill_logits ... ok
+test paged_candle_qwen3::tests::paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cpu ... ok
+test paged_candle_qwen3::tests::test_paged_kernels_bf16_hd128_direct ... ok
+test paged_candle_qwen3::tests::paged_qwen3_bf16_head_dim_128_matches_reference_on_cuda ... ok
+test paged_candle_qwen3::tests::paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cuda ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.00s
+
