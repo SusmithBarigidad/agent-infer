@@ -285,3 +285,21 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 | `eval_low_prefix_overlap` | 2,152.7 ms / 11.7% | 2,152.7 ms / 11.7% | 2,152.7 ms / 11.7% | 2,152.7 ms / 11.7% | Zero regression (`1 µs` CPU step P50) |
 
 - **Local Real-Tensor Validation (`PagedCandleQwen3Executor` `TinyTest` CPU)**: `100%` greedy token parity with FIFO, `0` redundant prefill tokens (`1,152 -> 256` computed, `896` reused/avoided), `1.77x` faster wall time (`14.02 -> 7.93 ms`), `3 µs` scheduler P50.
+
+---
+
+## 12. Phase 5 Production Engine Integration on Physical NVIDIA A40 (`EXP-16`)
+
+> **Physical NVIDIA A40 (`4hngt9c2zbccko`, `CA-MTL-1`, `$0.1864` total spend, terminated cleanly; balance `$6.7101`)**: Integrated `ACAAS` both as a zero-fork external Rust OpenAI gateway (`--backend proxy`) and as an internal `vLLM V1` `--scheduler-cls` plugin (`AcaasV1Scheduler`) serving **`Qwen/Qwen3-8B` (`BF16`)** with identical flags (`--enable-prefix-caching --enable-chunked-prefill --max-model-len 4096 --max-num-batched-tokens 2048`) vs unmodified `vLLM 0.34.0`. Full report in [EXP-16](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-16_vllm_acaas_integration.md).
+
+| Workload / Metric (`Qwen/Qwen3-8B` A40) | `Vanilla vLLM 0.34.0` | `vLLM + Rust ACAAS Gateway` | `vLLM + AcaasV1Scheduler` | Key Finding |
+|---|---|---|---|---|
+| **Greedy Correctness (`temp=0.0`, 5 prompts)** | Baseline (`5/5`) | **`5/5` exact match** | **`5/5` exact match** | Zero semantic drift across backends |
+| `mixed_slo_contention` **Int. TTFT** P50 | `635.7 ms` | **`394.8 ms`** (**-37.9%**) | `583.8 ms` (-8.2%) | Gateway admission gating slashes interactive TTFT |
+| `mixed_slo_contention` **Int. TPOT** P50 / SLO | `126.4 ms` / `0.0%` | `123.5 ms` / `0.0%` | **`77.6 ms` (-38.6%) / `25.0%`** | Internal step cap (`70` fires) needed for TPOT protection (+`9.7%` total wall trade-off) |
+| `starvation_stress` **TTFT P50 / SLO Goodput** | `603.0 ms` / `21.4%` | `846.0 ms` / `14.3%` | **`478.4 ms` (-20.7%) / `75.0%`** | `34` starvation promotions (+`53.6 pp` SLO) |
+| `asymmetric_agent_dag` **WCT P50** | **`4,299.8 ms`** (`77.3%` APC) | `4,386.8 ms` (`74.6%` APC) | `4,384.2 ms` (`74.5%` APC) | Parity (~1.3%) when GPU slots uncontended |
+| `simultaneous_shared_burst_c32` **Wall / APC** | **`2,121.4 ms`** / **`96.5%`** | `2,593.0 ms` / `94.9%` | `2,409.5 ms` / `94.9%` | **Negative result**: holding bursts behind vLLM V1 chunked APC adds hold latency (`+13.6%–22.2%`) |
+| `metadata_free_cold_c16` **Wall / TPOT P50** | `2,695.5 ms` / `51.6 ms` | **`2,688.1 ms` / `50.5 ms`** | `2,697.7 ms` / `50.6 ms` | Zero fallback overhead (`10 µs` Rust proxy P50; fixed `3,536.7 ms` regression via `AsyncScheduler`) |
+
+- **Empirical Capabilities & Pitfalls**: `EXP-16` proves cleanly that (a) external proxies improve queue-level **TTFT** (`-37.9%`) at `10 µs` Rust scheduling cost, (b) internal `--scheduler-cls` plugins control step-level **TPOT** (`-38.6%`), and (c) custom `vLLM 0.34.0` plugins must subclass `AsyncScheduler` (subclassing `Scheduler` regressed TPOT by 53–91% across all workloads in our pre-fix trace), while KV-pool TTL eviction remains gated on upstream `FreeKVCacheBlockQueue` hooks ([vllm_block_pool_ttl.diff](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/vllm_block_pool_ttl.diff)).

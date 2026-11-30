@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use inference_bench::ablation::run_ablation_suite;
-use inference_bench::phase4::run_phase4_eval;
+use inference_bench::phase4::{export_acaas_parity_vectors, run_phase4_eval};
 use inference_bench::runner::{
     run_candle_validation, run_chunked_prefill_study, run_http_benchmark, run_in_process_workload,
     run_parity_bench, run_pretrained_qwen3_validation, run_strategy_comparison,
@@ -92,6 +92,8 @@ enum Command {
         #[arg(long, default_value_t = 5)]
         seeds: usize,
     },
+    /// Emit deterministic ACAAS JSON reference vectors for Phase-5 cross-language parity tests
+    AcaasParityVectors,
 }
 
 #[tokio::main]
@@ -238,6 +240,9 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Phase4Eval { output_dir, seeds } => {
             run_phase4_eval(&output_dir, seeds)?;
+        }
+        Command::AcaasParityVectors => {
+            println!("{}", export_acaas_parity_vectors()?);
         }
     }
     Ok(())

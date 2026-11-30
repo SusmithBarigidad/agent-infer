@@ -20,7 +20,7 @@ use crate::openai::{
     CompletionRequest, CompletionResponse, UsageStats,
 };
 use crate::sse::format_chat_sse_chunk;
-use crate::AppState;
+use crate::{AppState, ServerBackend};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -36,32 +36,50 @@ pub fn router(state: AppState) -> Router {
 }
 
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
-    let info = state.engine.backend_info();
-    let pool = state.engine.pool_stats();
-    Json(json!({
-        "status": "ok",
-        "backend": info,
-        "kv_pool": pool,
-    }))
+    match &state.backend {
+        ServerBackend::Native(engine) => {
+            let info = engine.backend_info();
+            let pool = engine.pool_stats();
+            Json(json!({
+                "status": "ok",
+                "backend": info,
+                "kv_pool": pool,
+            }))
+        }
+        ServerBackend::Proxy(proxy) => Json(json!({
+            "status": "ok",
+            "mode": "acaas-proxy",
+            "upstream_url": proxy.cfg.upstream_url,
+            "upstream_engine": proxy.cfg.upstream_engine.as_str(),
+            "inflight": proxy.active_inflight(),
+        })),
+    }
 }
 
 async fn prometheus_metrics(State(state): State<AppState>) -> impl IntoResponse {
+    let text = match &state.backend {
+        ServerBackend::Native(engine) => engine.metrics().export_prometheus(),
+        ServerBackend::Proxy(proxy) => proxy.metrics.export_prometheus(),
+    };
     (
         StatusCode::OK,
         [(
             axum::http::header::CONTENT_TYPE,
             "text/plain; version=0.0.4; charset=utf-8",
         )],
-        state.engine.metrics().export_prometheus(),
+        text,
     )
 }
 
 async fn json_stats(State(state): State<AppState>) -> impl IntoResponse {
-    Json(json!({
-        "metrics": state.engine.metrics_snapshot(),
-        "kv_pool": state.engine.pool_stats(),
-        "backend": state.engine.backend_info(),
-    }))
+    match &state.backend {
+        ServerBackend::Native(engine) => Json(json!({
+            "metrics": engine.metrics_snapshot(),
+            "kv_pool": engine.pool_stats(),
+            "backend": engine.backend_info(),
+        })),
+        ServerBackend::Proxy(proxy) => Json(proxy.stats_json()),
+    }
 }
 
 async fn list_models(State(state): State<AppState>) -> impl IntoResponse {
@@ -79,7 +97,10 @@ async fn get_session(
     State(state): State<AppState>,
     Path(session_id): Path<String>,
 ) -> impl IntoResponse {
-    let nodes = state.engine.session_snapshot(&session_id);
+    let nodes = match &state.backend {
+        ServerBackend::Native(engine) => engine.session_snapshot(&session_id),
+        ServerBackend::Proxy(proxy) => proxy.session_snapshot(&session_id),
+    };
     Json(json!({
         "session_id": session_id,
         "nodes": nodes.into_iter().map(|(id, st, cp)| json!({
@@ -93,8 +114,20 @@ async fn get_session(
 async fn chat_completions(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(req): Json<ChatCompletionRequest>,
+    Json(raw_body): Json<serde_json::Value>,
 ) -> Response {
+    let engine = match &state.backend {
+        ServerBackend::Proxy(proxy) => {
+            return proxy
+                .handle_openai_proxy("/v1/chat/completions", headers, raw_body, None)
+                .await;
+        }
+        ServerBackend::Native(e) => e,
+    };
+    let req: ChatCompletionRequest = match serde_json::from_value(raw_body) {
+        Ok(r) => r,
+        Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    };
     let prompt = format_chat_prompt(&req.messages);
     let agent = resolve_agent_metadata(req.agent_metadata, &headers);
     let req_id = format!("chatcmpl-{}", Uuid::new_v4().simple());
@@ -115,7 +148,7 @@ async fn chat_completions(
         agent,
     };
 
-    let handle = match state.engine.submit(inf_req) {
+    let handle = match engine.submit(inf_req) {
         Ok(h) => h,
         Err(e) => {
             return (
@@ -167,8 +200,20 @@ async fn chat_completions(
 async fn completions(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(req): Json<CompletionRequest>,
+    Json(raw_body): Json<serde_json::Value>,
 ) -> Response {
+    let engine = match &state.backend {
+        ServerBackend::Proxy(proxy) => {
+            return proxy
+                .handle_openai_proxy("/v1/completions", headers, raw_body, None)
+                .await;
+        }
+        ServerBackend::Native(e) => e,
+    };
+    let req: CompletionRequest = match serde_json::from_value(raw_body) {
+        Ok(r) => r,
+        Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    };
     let agent = resolve_agent_metadata(req.agent_metadata, &headers);
     let req_id = format!("cmpl-{}", Uuid::new_v4().simple());
     let prompt_tokens = match state.tokenizer.encode(&req.prompt, false) {
@@ -188,7 +233,7 @@ async fn completions(
         agent,
     };
 
-    let handle = match state.engine.submit(inf_req) {
+    let handle = match engine.submit(inf_req) {
         Ok(h) => h,
         Err(e) => {
             return (
@@ -236,8 +281,16 @@ async fn completions(
 
 async fn submit_agent_dag(
     State(state): State<AppState>,
-    Json(req): Json<AgentDagSubmitRequest>,
+    Json(raw_body): Json<serde_json::Value>,
 ) -> Response {
+    let engine = match &state.backend {
+        ServerBackend::Proxy(proxy) => return proxy.handle_agent_dag_proxy(raw_body).await,
+        ServerBackend::Native(e) => e,
+    };
+    let req: AgentDagSubmitRequest = match serde_json::from_value(raw_body) {
+        Ok(r) => r,
+        Err(e) => return (StatusCode::BAD_REQUEST, e.to_string()).into_response(),
+    };
     let mut handles = Vec::with_capacity(req.nodes.len());
     for node in req.nodes {
         let prompt_tokens = match state.tokenizer.encode(&node.prompt, false) {
@@ -255,7 +308,7 @@ async fn submit_agent_dag(
             eos_token_id: state.tokenizer.eos_token_id(),
             agent: node.agent_metadata,
         };
-        match state.engine.submit(inf_req) {
+        match engine.submit(inf_req) {
             Ok(h) => handles.push((node.request_id, h)),
             Err(e) => {
                 return (StatusCode::TOO_MANY_REQUESTS, e.to_string()).into_response();

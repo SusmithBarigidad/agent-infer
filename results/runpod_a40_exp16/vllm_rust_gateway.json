@@ -1,0 +1,385 @@
+{
+  "config": {
+    "name": "vllm_rust_gateway",
+    "url": "http://127.0.0.1:8080",
+    "vllm_metrics_url": "http://127.0.0.1:8000/metrics",
+    "gateway_stats_url": "http://127.0.0.1:8080/v1/stats",
+    "model": "Qwen/Qwen3-8B",
+    "mode": "gateway",
+    "run_salt": "ea70d433"
+  },
+  "workloads": {
+    "correctness_parity": [
+      {
+        "prompt": "Explain PagedAttention in two concise sentences.",
+        "text": " PagedAttention is an optimization technique used in large language models to efficiently manage and process sequences of varying lengths by dividing them into smaller, manageable pages. It allows the model to handle long context lengths without excessive memory usage by only keeping the most",
+        "ok": true
+      },
+      {
+        "prompt": "Write a Rust function fn fib(n: u64) -> u64 that returns the nth Fibonacci number iteratively.",
+        "text": " The Fibonacci sequence is defined as follows: fib(0) = 0, fib(1) = 1, and for n >= 2, fib(n) = fib(n-1) + fib(n-2). The function",
+        "ok": true
+      },
+      {
+        "prompt": "What is 17 * 29 + 43? Show just the final integer.",
+        "text": " What is 17 * 29 + 43? Show just the final integer.\n\nOkay, let me try to figure out what 17 multiplied by 29 plus 43 is. Hmm, first, I",
+        "ok": true
+      },
+      {
+        "prompt": "Summarize why radix prefix caching reduces KV recomputation in multi-turn agents.",
+        "text": " Radix prefix caching is a technique used in multi-turn dialogue systems to reduce the computational overhead of key-value (KV) recomputation. In these systems, each turn involves processing a sequence of tokens, and the model often needs to recompute",
+        "ok": true
+      },
+      {
+        "prompt": "List three systems causes of tail latency spikes during mixed prefill and decode.",
+        "text": " Tail latency spikes during mixed prefill and decode can be caused by various system-level factors. Here are three possible causes:\n\n1. **Resource Contention**: During mixed prefill and decode, multiple requests may be competing for limited computational resources such",
+        "ok": true
+      }
+    ],
+    "simultaneous_shared_burst_c32": {
+      "ok": 32,
+      "total": 32,
+      "wall_ms": 2592.98,
+      "output_chunks_total": 1023,
+      "output_tok_s": 394.53,
+      "ttft_ms": {
+        "count": 32,
+        "mean": 1107.033,
+        "ci95": 67.929,
+        "p50": 1045.336,
+        "p95": 1289.077,
+        "p99": 1290.225
+      },
+      "tpot_ms": {
+        "count": 32,
+        "mean": 46.319,
+        "ci95": 1.58,
+        "p50": 48.422,
+        "p95": 53.584,
+        "p99": 54.287
+      },
+      "e2e_ms": {
+        "count": 32,
+        "mean": 2541.231,
+        "ci95": 24.698,
+        "p50": 2548.582,
+        "p95": 2587.93,
+        "p99": 2588.743
+      },
+      "jain_fairness": 0.9992,
+      "slo_goodput_pct": 9.38,
+      "vllm_prefix_cache_hits_delta": 101184.0,
+      "vllm_prefix_cache_queries_delta": 106604.0,
+      "vllm_prefix_hit_rate_pct": 94.92,
+      "vllm_preemptions_delta": 0.0
+    },
+    "mixed_slo_contention": {
+      "ok": 16,
+      "total": 16,
+      "wall_ms": 6231.16,
+      "output_chunks_total": 512,
+      "output_tok_s": 82.17,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 1778.431,
+        "ci95": 821.483,
+        "p50": 1078.964,
+        "p95": 4583.203,
+        "p99": 5029.672
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 135.435,
+        "ci95": 28.087,
+        "p50": 123.507,
+        "p95": 231.854,
+        "p99": 268.582
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 5772.807,
+        "ci95": 225.63,
+        "p50": 6170.018,
+        "p95": 6229.476,
+        "p99": 6229.524
+      },
+      "jain_fairness": 0.9941,
+      "slo_goodput_pct": 100.0,
+      "vllm_prefix_cache_hits_delta": 0.0,
+      "vllm_prefix_cache_queries_delta": 32936.0,
+      "vllm_prefix_hit_rate_pct": 0.0,
+      "vllm_preemptions_delta": 0.0,
+      "interactive_ttft_ms": {
+        "count": 8,
+        "mean": 440.594,
+        "ci95": 120.123,
+        "p50": 394.771,
+        "p95": 614.611,
+        "p99": 614.611
+      },
+      "interactive_tpot_ms": {
+        "count": 8,
+        "mean": 122.678,
+        "ci95": 2.249,
+        "p50": 123.502,
+        "p95": 129.01,
+        "p99": 129.01
+      },
+      "interactive_slo_pct": 0.0,
+      "background_e2e_ms": {
+        "count": 8,
+        "mean": 5339.148,
+        "ci95": 107.502,
+        "p50": 5359.612,
+        "p95": 5560.226,
+        "p99": 5560.226
+      }
+    },
+    "asymmetric_agent_dag": {
+      "ok": 20,
+      "total": 20,
+      "wall_ms": 4388.74,
+      "output_chunks_total": 576,
+      "output_tok_s": 131.25,
+      "ttft_ms": {
+        "count": 20,
+        "mean": 231.535,
+        "ci95": 81.815,
+        "p50": 206.346,
+        "p95": 713.549,
+        "p99": 713.908
+      },
+      "tpot_ms": {
+        "count": 20,
+        "mean": 33.684,
+        "ci95": 2.098,
+        "p50": 32.152,
+        "p95": 38.886,
+        "p99": 50.067
+      },
+      "e2e_ms": {
+        "count": 20,
+        "mean": 1150.625,
+        "ci95": 255.116,
+        "p50": 818.451,
+        "p95": 2167.466,
+        "p99": 2167.755
+      },
+      "jain_fairness": 0.8044,
+      "slo_goodput_pct": 90.0,
+      "vllm_prefix_cache_hits_delta": 17408.0,
+      "vllm_prefix_cache_queries_delta": 23344.0,
+      "vllm_prefix_hit_rate_pct": 74.57,
+      "vllm_preemptions_delta": 0.0,
+      "wct_ms": {
+        "count": 4,
+        "mean": 4364.898,
+        "ci95": 27.412,
+        "p50": 4386.8,
+        "p95": 4386.887,
+        "p99": 4386.887
+      }
+    },
+    "starvation_stress": {
+      "ok": 28,
+      "total": 28,
+      "wall_ms": 1686.88,
+      "output_chunks_total": 640,
+      "output_tok_s": 379.4,
+      "ttft_ms": {
+        "count": 28,
+        "mean": 723.4,
+        "ci95": 68.973,
+        "p50": 846.027,
+        "p95": 855.655,
+        "p99": 891.46
+      },
+      "tpot_ms": {
+        "count": 28,
+        "mean": 39.123,
+        "ci95": 2.451,
+        "p50": 39.344,
+        "p95": 48.398,
+        "p99": 65.186
+      },
+      "e2e_ms": {
+        "count": 28,
+        "mean": 1563.134,
+        "ci95": 68.701,
+        "p50": 1649.563,
+        "p95": 1661.828,
+        "p99": 1682.56
+      },
+      "jain_fairness": 0.9866,
+      "slo_goodput_pct": 14.29,
+      "vllm_prefix_cache_hits_delta": 20608.0,
+      "vllm_prefix_cache_queries_delta": 24966.0,
+      "vllm_prefix_hit_rate_pct": 82.54,
+      "vllm_preemptions_delta": 0.0,
+      "low_prio_e2e_ms": {
+        "count": 4,
+        "mean": 1127.866,
+        "ci95": 17.332,
+        "p50": 1136.477,
+        "p95": 1137.18,
+        "p99": 1137.18
+      }
+    },
+    "metadata_free_cold_c16": {
+      "ok": 16,
+      "total": 16,
+      "wall_ms": 2688.13,
+      "output_chunks_total": 512,
+      "output_tok_s": 190.47,
+      "ttft_ms": {
+        "count": 16,
+        "mean": 1054.799,
+        "ci95": 233.74,
+        "p50": 1031.372,
+        "p95": 1625.175,
+        "p99": 1673.027
+      },
+      "tpot_ms": {
+        "count": 16,
+        "mean": 49.806,
+        "ci95": 6.727,
+        "p50": 50.508,
+        "p95": 67.312,
+        "p99": 75.514
+      },
+      "e2e_ms": {
+        "count": 16,
+        "mean": 2598.792,
+        "ci95": 25.355,
+        "p50": 2596.725,
+        "p95": 2655.646,
+        "p99": 2683.334
+      },
+      "jain_fairness": 0.9996,
+      "slo_goodput_pct": 0.0,
+      "vllm_prefix_cache_hits_delta": 0.0,
+      "vllm_prefix_cache_queries_delta": 11114.0,
+      "vllm_prefix_hit_rate_pct": 0.0,
+      "vllm_preemptions_delta": 0.0
+    }
+  },
+  "gateway_stats": {
+    "inflight_current": 0,
+    "inflight_peak": 32,
+    "metrics": {
+      "active_requests": 16,
+      "coalesce_bypassed_deadline_total": 0,
+      "coalesce_failed_attempts_total": 0,
+      "coalesce_leader_failovers_total": 0,
+      "coalesced_requests_total": 54,
+      "coalesced_tokens_avoided_total": 124384,
+      "coalesced_tokens_saved_total": 124384,
+      "e2e_us": {
+        "count": 117,
+        "max_us": 6225919,
+        "mean_us": 2212019.4188034185,
+        "min_us": 674816,
+        "p50_us": 1963007,
+        "p95_us": 6197247,
+        "p99_us": 6225919
+      },
+      "generated_tokens_total": 3620,
+      "gpu_active_us_total": 0,
+      "gpu_idle_us_total": 0,
+      "itl_us": {
+        "count": 0,
+        "max_us": 0,
+        "mean_us": 0.0,
+        "min_us": 0,
+        "p50_us": 0,
+        "p95_us": 0,
+        "p99_us": 0
+      },
+      "kernel_launch_us": {
+        "count": 0,
+        "max_us": 0,
+        "mean_us": 0.0,
+        "min_us": 0,
+        "p50_us": 0,
+        "p95_us": 0,
+        "p99_us": 0
+      },
+      "kv_evictions_total": 0,
+      "policy_action_cache_batch_total": 23,
+      "policy_action_coalesce_total": 54,
+      "policy_action_critical_path_total": 52,
+      "policy_action_defer_total": 149,
+      "policy_action_independent_total": 42,
+      "policy_action_predictive_retain_total": 0,
+      "potential_reusable_tokens_total": 124384,
+      "preemptions_total": 0,
+      "prefill_tokens_computed_total": 56490,
+      "prefix_cache_hits": 70,
+      "prefix_cache_misses": 47,
+      "prefix_cached_tokens_reused": 142560,
+      "prompt_tokens_total": 199050,
+      "radix_lookup_us": {
+        "count": 0,
+        "max_us": 0,
+        "mean_us": 0.0,
+        "min_us": 0,
+        "p50_us": 0,
+        "p95_us": 0,
+        "p99_us": 0
+      },
+      "redundant_prefill_tokens_total": 0,
+      "request_slo_met_total": 77,
+      "request_slo_violated_total": 40,
+      "requests_cancelled": 0,
+      "requests_completed": 117,
+      "requests_rejected": 0,
+      "requests_submitted": 117,
+      "scheduler_step_us": {
+        "count": 127,
+        "max_us": 129,
+        "mean_us": 14.826771653543304,
+        "min_us": 4,
+        "p50_us": 10,
+        "p95_us": 39,
+        "p99_us": 71
+      },
+      "scheduler_steps_total": 127,
+      "slo_goodput_ratio": 0.6068376068376068,
+      "starvation_promotions_total": 0,
+      "tpot_us": {
+        "count": 117,
+        "max_us": 251903,
+        "mean_us": 52238.35897435897,
+        "min_us": 28432,
+        "p50_us": 40607,
+        "p95_us": 126335,
+        "p99_us": 217343
+      },
+      "ttfb_us": {
+        "count": 0,
+        "max_us": 0,
+        "mean_us": 0.0,
+        "min_us": 0,
+        "p50_us": 0,
+        "p95_us": 0,
+        "p99_us": 0
+      },
+      "ttft_us": {
+        "count": 117,
+        "max_us": 4988927,
+        "mean_us": 645641.1623931625,
+        "min_us": 47808,
+        "p50_us": 405247,
+        "p95_us": 2285567,
+        "p99_us": 4538367
+      },
+      "waiting_requests": 0
+    },
+    "mode": "acaas-proxy",
+    "tracked_warm_prefix_blocks": 3493,
+    "upstream_engine": "vllm-upstream",
+    "upstream_url": "http://127.0.0.1:8000",
+    "waiting_deps": 0,
+    "waiting_ready": 0
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "acaas_stats": {
+    "coalesced_requests_total": 7,
+    "coalesced_tokens_saved_total": 22848,
+    "coalesce_failovers_total": 0,
+    "deferred_decisions_total": 0,
+    "tpot_budget_caps_total": 70,
+    "starvation_promotions_total": 34,
+    "steps_total": 550
+  },
+  "calibration_scale": 0.89873945381304,
+  "observed_steps": 530,
+  "avg_step_ms_ewma": 39.02612199986962
+}

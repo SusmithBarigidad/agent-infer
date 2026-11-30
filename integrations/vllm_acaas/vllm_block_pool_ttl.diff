@@ -1,0 +1,45 @@
+--- a/vllm/v1/core/kv_cache_utils.py
++++ b/vllm/v1/core/kv_cache_utils.py
+@@ -42,6 +42,7 @@ class KVCacheBlock:
+     block_id: int
+     ref_cnt: int = 0
+     _block_hash: Optional[BlockHash] = None
++    retain_until_ts: float = 0.0
+     prev_free_block: Optional["KVCacheBlock"] = None
+     next_free_block: Optional["KVCacheBlock"] = None
+ 
+@@ -120,10 +121,29 @@ class FreeKVCacheBlockQueue:
+         block.prev_free_block = self.fake_free_list_tail.prev_free_block
+         self.fake_free_list_tail.prev_free_block = block
+         block.next_free_block = self.fake_free_list_tail
+         self.num_free_blocks += 1
+ 
+-    def popleft(self) -> KVCacheBlock:
++    def popleft(
++        self,
++        kv_pressure: float = 1.0,
++        now_ts: float = 0.0,
++        max_ttl_skips: int = 16,
++    ) -> KVCacheBlock:
+         if self.num_free_blocks == 0:
+             raise ValueError("No free kv cache blocks available")
+-        block = self.fake_free_list_head.next_free_block
++        # Under moderate KV pressure (< 0.85), preserve tool-pause retained blocks briefly.
++        # Above 0.85 KV pressure, ignore TTL hints immediately to prevent OOM/preemptions.
++        block = self.fake_free_list_head.next_free_block
++        if kv_pressure < 0.85 and now_ts > 0.0:
++            skips = 0
++            while (
++                skips < max_ttl_skips
++                and block is not self.fake_free_list_tail
++                and block.retain_until_ts > now_ts
++                and self.num_free_blocks > 1
++            ):
++                nxt = block.next_free_block
++                self.remove(block)
++                self.append(block)
++                block = nxt
++                skips += 1
+         assert block is not None and block is not self.fake_free_list_tail
+         self.remove(block)
+         return block

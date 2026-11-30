@@ -1460,3 +1460,151 @@ pub fn run_phase4_eval(output_dir: &Path, seeds: usize) -> Result<()> {
     println!("EXP-15 complete! Saved artifacts under {}", output_dir.display());
     Ok(())
 }
+
+#[derive(Debug, Serialize)]
+pub struct AcaasParityVector {
+    pub case_name: &'static str,
+    pub cost_model: HardwareCostModel,
+    pub req: inference_scheduler::RequestObservation,
+    pub leader: inference_scheduler::ActiveLeaderObservation,
+    pub sys: inference_scheduler::SystemObservation,
+    pub coalesce_eval: inference_scheduler::CoalesceEval,
+    pub admission_eval: inference_scheduler::AdmissionEval,
+    pub retention_bonus: u64,
+}
+
+/// Emits 15 deterministic reference evaluation vectors for cross-language parity verification
+/// between Rust `AcaasDecisionEngine` and the Python `vllm_acaas` plugin.
+pub fn export_acaas_parity_vectors() -> Result<String> {
+    use inference_scheduler::{
+        AcaasDecisionEngine, ActiveLeaderObservation, AgentSchedulingPolicy, RequestObservation,
+        SystemObservation,
+    };
+
+    let engine = AcaasDecisionEngine::default();
+    let cost_8b = HardwareCostModel::a40_qwen3_8b();
+    let cost_06b = HardwareCostModel::a40_qwen3_0_6b();
+
+    let cases: Vec<(&'static str, HardwareCostModel, RequestObservation, ActiveLeaderObservation, SystemObservation)> = vec![
+        (
+            "burst_long_prefix_saturated",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1500, uncached_tokens: 1500, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 1, shared_tokens: 1024, remaining_tokens_to_shared: 512, waiting_followers: 4 },
+            SystemObservation { gpu_batch_occupancy: 0.25, kv_memory_pressure: 0.35, queued_prefill_tokens: 4096, avg_step_ms: 35.0, ..Default::default() },
+        ),
+        (
+            "short_prefix_high_congestion_reject",
+            cost_8b,
+            RequestObservation { prompt_tokens: 256, uncached_tokens: 256, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 2, shared_tokens: 64, remaining_tokens_to_shared: 64, waiting_followers: 30 },
+            SystemObservation { gpu_batch_occupancy: 0.85, kv_memory_pressure: 0.86, queued_prefill_tokens: 512, avg_step_ms: 48.0, ..Default::default() },
+        ),
+        (
+            "tight_ttft_slo_bypass",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1200, uncached_tokens: 1200, request_age_ms: 80, ttft_slo_ms: Some(150), has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 3, shared_tokens: 1024, remaining_tokens_to_shared: 800, waiting_followers: 1 },
+            SystemObservation { gpu_batch_occupancy: 0.2, kv_memory_pressure: 0.3, queued_prefill_tokens: 1500, avg_step_ms: 30.0, ..Default::default() },
+        ),
+        (
+            "kv_pressure_block_coalesce",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1024, uncached_tokens: 1024, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 4, shared_tokens: 512, remaining_tokens_to_shared: 256, waiting_followers: 2 },
+            SystemObservation { gpu_batch_occupancy: 0.4, kv_memory_pressure: 0.91, running_decode_count: 8, avg_active_kv_tokens: 800, queued_prefill_tokens: 1024, avg_step_ms: 40.0, ..Default::default() },
+        ),
+        (
+            "tpot_slo_defer_cold_prefill",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1536, uncached_tokens: 1536, request_age_ms: 40, user_priority: -2, has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 5, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.5, kv_memory_pressure: 0.5, running_decode_count: 16, avg_active_kv_tokens: 450, min_active_tpot_slo_us: Some(45_000), avg_step_ms: 38.0, ..Default::default() },
+        ),
+        (
+            "tpot_slo_bounded_chunk_cap",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1536, uncached_tokens: 1536, request_age_ms: 50, user_priority: 1, has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 6, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.3, kv_memory_pressure: 0.4, running_decode_count: 8, avg_active_kv_tokens: 300, min_active_tpot_slo_us: Some(80_000), avg_step_ms: 35.0, ..Default::default() },
+        ),
+        (
+            "starvation_hard_promote",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1024, uncached_tokens: 1024, request_age_ms: 2150, user_priority: -8, has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 7, shared_tokens: 512, remaining_tokens_to_shared: 256, waiting_followers: 2 },
+            SystemObservation { gpu_batch_occupancy: 0.6, kv_memory_pressure: 0.85, running_decode_count: 12, avg_active_kv_tokens: 500, min_active_tpot_slo_us: Some(42_000), avg_step_ms: 40.0, ..Default::default() },
+        ),
+        (
+            "critical_path_dag_root",
+            cost_8b,
+            RequestObservation { prompt_tokens: 768, warm_cache_tokens: 128, uncached_tokens: 640, request_age_ms: 25, critical_path_tokens: 2048, pending_descendants: 4, expected_followup: true, expected_tool_pause_ms: Some(400), has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 8, shared_tokens: 256, remaining_tokens_to_shared: 128, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.2, kv_memory_pressure: 0.55, avg_step_ms: 35.0, queued_prefill_tokens: 1024, ..Default::default() },
+        ),
+        (
+            "warm_cache_batch_high_hit",
+            cost_8b,
+            RequestObservation { prompt_tokens: 1024, warm_cache_tokens: 896, uncached_tokens: 128, request_age_ms: 15, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 9, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.35, kv_memory_pressure: 0.60, avg_step_ms: 34.0, ..Default::default() },
+        ),
+        (
+            "tool_retention_mid_pressure_decay",
+            cost_8b,
+            RequestObservation { prompt_tokens: 512, uncached_tokens: 512, expected_tool_pause_ms: Some(800), pending_descendants: 2, expected_followup: true, has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 10, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { kv_memory_pressure: 0.76, avg_step_ms: 32.0, ..Default::default() },
+        ),
+        (
+            "tool_retention_high_pressure_zero",
+            cost_8b,
+            RequestObservation { prompt_tokens: 512, uncached_tokens: 512, expected_tool_pause_ms: Some(800), pending_descendants: 3, expected_followup: true, has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 11, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { kv_memory_pressure: 0.89, avg_step_ms: 32.0, ..Default::default() },
+        ),
+        (
+            "metadata_free_openai_standard",
+            cost_8b,
+            RequestObservation { prompt_tokens: 384, warm_cache_tokens: 64, uncached_tokens: 320, request_age_ms: 120, has_agent_hints: false, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 12, shared_tokens: 256, remaining_tokens_to_shared: 128, waiting_followers: 1 },
+            SystemObservation { gpu_batch_occupancy: 0.10, kv_memory_pressure: 0.25, queued_prefill_tokens: 128, avg_step_ms: 31.0, ..Default::default() },
+        ),
+        (
+            "qwen3_06b_unsaturated_pipe",
+            cost_06b,
+            RequestObservation { prompt_tokens: 192, uncached_tokens: 192, request_age_ms: 5, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 13, shared_tokens: 128, remaining_tokens_to_shared: 128, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.05, kv_memory_pressure: 0.15, queued_prefill_tokens: 32, avg_step_ms: 6.0, ..Default::default() },
+        ),
+        (
+            "kv_pressure_defer_cold",
+            cost_8b,
+            RequestObservation { prompt_tokens: 512, uncached_tokens: 512, request_age_ms: 50, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 14, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.45, kv_memory_pressure: 0.84, running_decode_count: 6, avg_active_kv_tokens: 900, avg_step_ms: 42.0, ..Default::default() },
+        ),
+        (
+            "overdue_ttft_slo_urgency",
+            cost_8b,
+            RequestObservation { prompt_tokens: 640, warm_cache_tokens: 256, uncached_tokens: 384, request_age_ms: 550, ttft_slo_ms: Some(500), has_agent_hints: true, ..Default::default() },
+            ActiveLeaderObservation { seq_id: 15, shared_tokens: 0, remaining_tokens_to_shared: 0, waiting_followers: 0 },
+            SystemObservation { gpu_batch_occupancy: 0.30, kv_memory_pressure: 0.45, running_decode_count: 4, avg_active_kv_tokens: 300, avg_step_ms: 33.0, ..Default::default() },
+        ),
+    ];
+
+    let vectors: Vec<AcaasParityVector> = cases
+        .into_iter()
+        .map(|(case_name, cost_model, req, leader, sys)| AcaasParityVector {
+            case_name,
+            cost_model,
+            req,
+            leader,
+            sys,
+            coalesce_eval: AgentSchedulingPolicy::evaluate_coalesce(&engine, &req, &leader, &sys, &cost_model),
+            admission_eval: AgentSchedulingPolicy::evaluate_admission(&engine, &req, &sys, &cost_model),
+            retention_bonus: AgentSchedulingPolicy::compute_retention_bonus(&engine, &req, &sys),
+        })
+        .collect();
+    Ok(serde_json::to_string_pretty(&vectors)?)
+}

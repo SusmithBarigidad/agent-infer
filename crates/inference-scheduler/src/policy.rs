@@ -119,7 +119,7 @@ impl Default for AcaasConfig {
 }
 
 /// Pure-data snapshot of request-level signals evaluated by the policy engine.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct RequestObservation {
     pub prompt_tokens: usize,
     pub warm_cache_tokens: usize,
@@ -136,7 +136,7 @@ pub struct RequestObservation {
 }
 
 /// Pure-data snapshot of a candidate in-flight coalescing leader.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct ActiveLeaderObservation {
     pub seq_id: u64,
     pub shared_tokens: usize,
@@ -147,7 +147,7 @@ pub struct ActiveLeaderObservation {
 }
 
 /// Pure-data system telemetry snapshot read once per scheduling step.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct SystemObservation {
     /// Active running batch occupancy normalized to `[0.0, 1.0]`.
     pub gpu_batch_occupancy: f64,
@@ -168,7 +168,7 @@ pub struct SystemObservation {
 }
 
 /// Output of evaluating whether a waiting request should coalesce onto an active leader.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct CoalesceEval {
     pub should_coalesce: bool,
     pub action: SchedulingAction,
@@ -178,13 +178,38 @@ pub struct CoalesceEval {
 }
 
 /// Output of evaluating admission order, deferral, and chunk capping for one waiting request.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct AdmissionEval {
     pub defer: bool,
     pub starvation_promoted: bool,
     pub score: f64,
     pub recommended_chunk_cap: Option<usize>,
     pub action: SchedulingAction,
+}
+
+/// Backend-independent scheduling contract shared across native Rust execution, the external
+/// OpenAI ACAAS proxy gateway, and Phase-5 external engine integrations (vLLM / SGLang).
+pub trait AgentSchedulingPolicy: Send + Sync {
+    fn evaluate_coalesce(
+        &self,
+        req: &RequestObservation,
+        leader: &ActiveLeaderObservation,
+        sys: &SystemObservation,
+        cost: &HardwareCostModel,
+    ) -> CoalesceEval;
+
+    fn evaluate_admission(
+        &self,
+        req: &RequestObservation,
+        sys: &SystemObservation,
+        cost: &HardwareCostModel,
+    ) -> AdmissionEval;
+
+    fn compute_retention_bonus(
+        &self,
+        req: &RequestObservation,
+        sys: &SystemObservation,
+    ) -> u64;
 }
 
 /// Backend-independent decision engine implementing Adaptive Cost-Aware Agent Scheduling (ACAAS)
@@ -500,6 +525,35 @@ impl AcaasDecisionEngine {
                 (raw * decay).round() as u64
             }
         }
+    }
+}
+
+impl AgentSchedulingPolicy for AcaasDecisionEngine {
+    fn evaluate_coalesce(
+        &self,
+        req: &RequestObservation,
+        leader: &ActiveLeaderObservation,
+        sys: &SystemObservation,
+        cost: &HardwareCostModel,
+    ) -> CoalesceEval {
+        AcaasDecisionEngine::evaluate_coalesce(self, req, leader, sys, cost)
+    }
+
+    fn evaluate_admission(
+        &self,
+        req: &RequestObservation,
+        sys: &SystemObservation,
+        cost: &HardwareCostModel,
+    ) -> AdmissionEval {
+        AcaasDecisionEngine::evaluate_admission(self, req, sys, cost)
+    }
+
+    fn compute_retention_bonus(
+        &self,
+        req: &RequestObservation,
+        sys: &SystemObservation,
+    ) -> u64 {
+        AcaasDecisionEngine::compute_retention_bonus(self, req, sys)
     }
 }
 

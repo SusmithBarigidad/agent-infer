@@ -1,6 +1,7 @@
 //! OpenAI-compatible Axum + Tokio HTTP and SSE streaming server.
 
 pub mod openai;
+pub mod proxy;
 pub mod routes;
 pub mod sse;
 
@@ -16,6 +17,7 @@ use inference_memory::BlockPool;
 use inference_metrics::{MetricsRegistry, SloConfig};
 use inference_scheduler::{InferenceEngine, SchedulerConfig};
 use inference_tokenizer::{FastByteTokenizer, HfTokenizer, Tokenizer};
+use proxy::{AcaasProxyState, ProxyConfig, UpstreamEngine};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
 
@@ -25,6 +27,7 @@ pub enum BackendChoice {
     Simulated,
     Candle,
     PagedCandle,
+    Proxy,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +44,9 @@ pub struct ServerConfig {
     pub kv_blocks: usize,
     pub scheduler: SchedulerConfig,
     pub paged_opts: PagedExecutorOptConfig,
+    pub upstream_url: Option<String>,
+    pub upstream_engine: UpstreamEngine,
+    pub proxy_max_inflight: usize,
 }
 
 impl Default for ServerConfig {
@@ -58,24 +64,42 @@ impl Default for ServerConfig {
             kv_blocks: 4096,
             scheduler: SchedulerConfig::default(),
             paged_opts: PagedExecutorOptConfig::default(),
+            upstream_url: None,
+            upstream_engine: UpstreamEngine::Vllm,
+            proxy_max_inflight: 64,
         }
     }
 }
 
 #[derive(Clone)]
+pub enum ServerBackend {
+    Native(Arc<InferenceEngine>),
+    Proxy(Arc<AcaasProxyState>),
+}
+
+#[derive(Clone)]
 pub struct AppState {
-    pub engine: Arc<InferenceEngine>,
+    pub backend: ServerBackend,
     pub tokenizer: Arc<dyn Tokenizer>,
     pub model_name: String,
 }
 
-pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
-    let block_cfg = cfg
-        .model_preset
-        .block_config(cfg.kv_blocks, cfg.scheduler.block_size_tokens);
-    let pool = BlockPool::new(block_cfg, cfg.scheduler.kv_high_watermark);
-    let metrics = Arc::new(MetricsRegistry::new(SloConfig::default()));
+impl AppState {
+    pub fn backend_summary(&self) -> (String, String) {
+        match &self.backend {
+            ServerBackend::Native(e) => {
+                let info = e.backend_info();
+                (info.name, info.model_name)
+            }
+            ServerBackend::Proxy(p) => (
+                format!("{} ({})", p.cfg.upstream_engine.as_str(), p.cfg.upstream_url),
+                p.cfg.model_name.clone(),
+            ),
+        }
+    }
+}
 
+pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
     let tokenizer: Arc<dyn Tokenizer> = if let Some(ref tok_path) = cfg.tokenizer_path {
         Arc::new(HfTokenizer::from_file(tok_path, None)?)
     } else if let Some(ref wdir) = cfg.weights_dir {
@@ -89,8 +113,37 @@ pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
         Arc::new(FastByteTokenizer::new())
     };
 
+    if cfg.backend == BackendChoice::Proxy {
+        let upstream_url = cfg
+            .upstream_url
+            .clone()
+            .unwrap_or_else(|| "http://127.0.0.1:8000".to_string());
+        let mut sched_cfg = cfg.scheduler.clone();
+        sched_cfg.model_id = cfg.model_preset.name().to_string();
+        let proxy_cfg = ProxyConfig {
+            upstream_url,
+            upstream_engine: cfg.upstream_engine,
+            model_name: cfg.model_preset.name().to_string(),
+            scheduler: sched_cfg,
+            max_inflight: cfg.proxy_max_inflight.max(1),
+            coalesce_wait_timeout_ms: 5_000,
+        };
+        let proxy = AcaasProxyState::start(proxy_cfg, Arc::clone(&tokenizer))?;
+        return Ok(AppState {
+            backend: ServerBackend::Proxy(proxy),
+            tokenizer,
+            model_name: cfg.model_preset.name().to_string(),
+        });
+    }
+
+    let block_cfg = cfg
+        .model_preset
+        .block_config(cfg.kv_blocks, cfg.scheduler.block_size_tokens);
+    let pool = BlockPool::new(block_cfg, cfg.scheduler.kv_high_watermark);
+    let metrics = Arc::new(MetricsRegistry::new(SloConfig::default()));
+
     let executor: Arc<dyn ModelExecutor> = match cfg.backend {
-        BackendChoice::Simulated => Arc::new(SimulatedGpuExecutor::new(
+        BackendChoice::Simulated | BackendChoice::Proxy => Arc::new(SimulatedGpuExecutor::new(
             cfg.model_preset,
             GpuProfile::H100_80GB,
             cfg.timing_mode,
@@ -143,7 +196,7 @@ pub fn build_app_state(cfg: &ServerConfig) -> anyhow::Result<AppState> {
 
     let engine = Arc::new(InferenceEngine::start(sched_cfg, pool, executor, metrics));
     Ok(AppState {
-        engine,
+        backend: ServerBackend::Native(engine),
         tokenizer,
         model_name: cfg.model_preset.name().to_string(),
     })

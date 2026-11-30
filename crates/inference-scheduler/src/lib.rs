@@ -14,8 +14,9 @@ pub use config::{ChunkedPrefillPolicy, CoalesceConfig, SchedulerConfig};
 pub use cost_model::HardwareCostModel;
 pub use engine::InferenceEngine;
 pub use policy::{
-    AcaasConfig, AcaasDecisionEngine, ActiveLeaderObservation, AdmissionEval, CoalesceEval,
-    DeferReason, RequestObservation, SchedulingAction, SchedulingPolicy, SystemObservation,
+    AcaasConfig, AcaasDecisionEngine, ActiveLeaderObservation, AdmissionEval,
+    AgentSchedulingPolicy, CoalesceEval, DeferReason, RequestObservation, SchedulingAction,
+    SchedulingPolicy, SystemObservation,
 };
 pub use request::{
     CancelGuard, InferenceRequest, RequestCompletionStats, RequestError, RequestHandle,

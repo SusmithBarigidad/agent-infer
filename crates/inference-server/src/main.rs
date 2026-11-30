@@ -8,13 +8,23 @@ use inference_metrics::init_tracing;
 use inference_scheduler::{
     ChunkedPrefillPolicy, CoalesceConfig, HardwareCostModel, SchedulerConfig, SchedulingPolicy,
 };
-use inference_server::{build_app_state, build_router, BackendChoice, ServerConfig};
+use inference_server::{
+    build_app_state, build_router, proxy::UpstreamEngine, BackendChoice, ServerConfig,
+};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum CliBackend {
     Simulated,
     Candle,
     PagedCandle,
+    Proxy,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliUpstreamEngine {
+    Vllm,
+    Sglang,
+    Generic,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -106,6 +116,12 @@ struct Args {
     use_flashinfer: bool,
     #[arg(long, value_enum, default_value_t = CliSchedulingPolicy::Acaas)]
     scheduling_policy: CliSchedulingPolicy,
+    #[arg(long)]
+    upstream_url: Option<String>,
+    #[arg(long, value_enum, default_value_t = CliUpstreamEngine::Vllm)]
+    upstream_engine: CliUpstreamEngine,
+    #[arg(long, default_value_t = 64)]
+    proxy_max_inflight: usize,
 }
 
 #[tokio::main]
@@ -163,6 +179,7 @@ async fn main() -> anyhow::Result<()> {
             CliBackend::Simulated => BackendChoice::Simulated,
             CliBackend::Candle => BackendChoice::Candle,
             CliBackend::PagedCandle => BackendChoice::PagedCandle,
+            CliBackend::Proxy => BackendChoice::Proxy,
         },
         device: match args.device {
             CliDevice::Cpu => CandleDeviceKind::Cpu,
@@ -185,19 +202,25 @@ async fn main() -> anyhow::Result<()> {
             enable_cuda_graphs: !args.disable_cuda_graphs,
             use_flashinfer: args.use_flashinfer,
         },
+        upstream_url: args.upstream_url,
+        upstream_engine: match args.upstream_engine {
+            CliUpstreamEngine::Vllm => UpstreamEngine::Vllm,
+            CliUpstreamEngine::Sglang => UpstreamEngine::Sglang,
+            CliUpstreamEngine::Generic => UpstreamEngine::Generic,
+        },
+        proxy_max_inflight: args.proxy_max_inflight.max(1),
     };
 
     let state = build_app_state(&cfg)?;
-    let info = state.engine.backend_info();
+    let (backend_name, model_name) = state.backend_summary();
     let app = build_router(state);
     let addr = format!("{}:{}", cfg.host, cfg.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(
-        "agent-infer server listening on http://{} (backend={}, device={}, model={})",
+        "agent-infer server listening on http://{} (backend={}, model={})",
         addr,
-        info.name,
-        info.device,
-        info.model_name
+        backend_name,
+        model_name
     );
 
     axum::serve(listener, app)
