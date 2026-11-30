@@ -2,6 +2,7 @@ use inference_cache::{CacheNamespaceKey, RadixNodeHandle};
 use rustc_hash::FxHashMap;
 
 use crate::config::CoalesceConfig;
+use crate::policy::ActiveLeaderObservation;
 
 /// Reason an in-flight shared-prefix leader aborted or lost residency before satisfying followers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +148,58 @@ impl InFlightPrefixTracker {
         self.terminal_states.insert(seq_id, state);
     }
 
+    /// Finds the best active in-flight leader in `ns` sharing at least `min_shared_tokens`
+    /// block-aligned tokens beyond `already_radix_matched`.
+    pub fn find_best_leader(
+        &self,
+        min_shared_tokens: usize,
+        ns: &CacheNamespaceKey,
+        tokens: &[u32],
+        already_radix_matched: usize,
+    ) -> Option<ActiveLeaderObservation> {
+        if tokens.len() < min_shared_tokens {
+            return None;
+        }
+        let mut best: Option<ActiveLeaderObservation> = None;
+        for leader in self.leaders.values() {
+            if &leader.namespace != ns {
+                continue;
+            }
+            if matches!(
+                leader.state,
+                SharedPrefixState::Failed { .. } | SharedPrefixState::Evicted
+            ) {
+                continue;
+            }
+            let lcp = common_prefix_len(&leader.prompt_tokens, tokens);
+            let shared_aligned = (lcp / self.block_size) * self.block_size;
+            if shared_aligned < min_shared_tokens || shared_aligned <= already_radix_matched {
+                continue;
+            }
+            let leader_rem = shared_aligned.saturating_sub(leader.computed_tokens);
+            if leader_rem == 0 {
+                continue;
+            }
+            let better = match best {
+                None => true,
+                Some(b) => {
+                    shared_aligned > b.shared_tokens
+                        || (shared_aligned == b.shared_tokens
+                            && leader_rem < b.remaining_tokens_to_shared)
+                }
+            };
+            if better {
+                best = Some(ActiveLeaderObservation {
+                    seq_id: leader.seq_id,
+                    shared_tokens: shared_aligned,
+                    remaining_tokens_to_shared: leader_rem,
+                    waiting_followers: leader.follower_seq_ids.len(),
+                });
+            }
+        }
+        best
+    }
+
     /// Evaluates whether a waiting request should coalesce onto an active leader in the same
     /// `CacheNamespaceKey`, or bypass coalescing and prefill independently.
     #[allow(clippy::too_many_arguments)]
@@ -166,43 +219,16 @@ impl InFlightPrefixTracker {
             };
         }
 
-        let mut best: Option<(u64, usize, usize)> = None; // (leader_seq_id, shared_aligned, leader_rem)
-        for leader in self.leaders.values() {
-            if &leader.namespace != ns {
-                continue;
-            }
-            if matches!(
-                leader.state,
-                SharedPrefixState::Failed { .. } | SharedPrefixState::Evicted
-            ) {
-                continue;
-            }
-            let lcp = common_prefix_len(&leader.prompt_tokens, tokens);
-            let shared_aligned = (lcp / self.block_size) * self.block_size;
-            if shared_aligned < cfg.min_shared_tokens || shared_aligned <= already_radix_matched {
-                continue;
-            }
-            let leader_rem = shared_aligned.saturating_sub(leader.computed_tokens);
-            if leader_rem == 0 {
-                continue;
-            }
-            let better = match best {
-                None => true,
-                Some((_, best_shared, best_rem)) => {
-                    shared_aligned > best_shared
-                        || (shared_aligned == best_shared && leader_rem < best_rem)
-                }
-            };
-            if better {
-                best = Some((leader.seq_id, shared_aligned, leader_rem));
-            }
-        }
-
-        let Some((leader_seq_id, shared_tokens, leader_rem)) = best else {
+        let Some(leader) =
+            self.find_best_leader(cfg.min_shared_tokens, ns, tokens, already_radix_matched)
+        else {
             return CoalesceDecision::RunIndependent {
                 bypassed_due_to_deadline: false,
             };
         };
+        let leader_seq_id = leader.seq_id;
+        let shared_tokens = leader.shared_tokens;
+        let leader_rem = leader.remaining_tokens_to_shared;
 
         let effective_budget = prefill_budget.max(1);
         let est_wait_steps = leader_rem.div_ceil(effective_budget);

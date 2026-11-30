@@ -91,6 +91,19 @@ pub fn resolve_agent_metadata(
     if meta.deadline_ms.is_none() {
         meta.deadline_ms = header_str(headers, "x-deadline-ms").and_then(|s| s.parse::<u64>().ok());
     }
+    if meta.workflow_id.is_none() {
+        meta.workflow_id = header_str(headers, "x-workflow-id");
+    }
+    if meta.expected_tool_pause_ms.is_none() {
+        meta.expected_tool_pause_ms =
+            header_str(headers, "x-tool-pause-ms").and_then(|s| s.parse::<u64>().ok());
+    }
+    if meta.ttft_slo_ms.is_none() {
+        meta.ttft_slo_ms = header_str(headers, "x-ttft-slo-ms").and_then(|s| s.parse::<u64>().ok());
+    }
+    if meta.tpot_slo_ms.is_none() {
+        meta.tpot_slo_ms = header_str(headers, "x-tpot-slo-ms").and_then(|s| s.parse::<u64>().ok());
+    }
     meta
 }
 

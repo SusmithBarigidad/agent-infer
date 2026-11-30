@@ -318,6 +318,37 @@ impl RadixCache {
         prefix_idx
     }
 
+    /// Read-only probe returning the cached block-aligned prefix length for `tokens` in `ns`
+    /// without modifying LRU ticks, pin states, or block reference counts.
+    pub fn peek_prefix_len(&self, ns: &CacheNamespaceKey, tokens: &[u32]) -> usize {
+        let aligned = self.align_len(tokens.len());
+        if aligned == 0 {
+            return 0;
+        }
+        let Some(&root_idx) = self.roots.get(ns) else {
+            return 0;
+        };
+        let mut curr_idx = root_idx;
+        let mut idx = 0usize;
+        while idx < aligned {
+            let Some((_, child_idx)) = self.find_child(curr_idx, &tokens[idx..aligned]) else {
+                break;
+            };
+            let node_tokens = &self.nodes[child_idx].tokens;
+            let common = common_prefix_len(node_tokens, &tokens[idx..aligned]);
+            let common_aligned = (common / self.block_size) * self.block_size;
+            if common_aligned == 0 {
+                break;
+            }
+            idx += common_aligned;
+            if common_aligned < node_tokens.len() {
+                break;
+            }
+            curr_idx = child_idx;
+        }
+        idx
+    }
+
     /// Finds the longest cached block-aligned prefix in `ns` for `tokens`.
     pub fn match_prefix(
         &mut self,

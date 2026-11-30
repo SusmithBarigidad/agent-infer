@@ -50,6 +50,24 @@ pub struct MetricsSnapshot {
     pub gpu_active_us_total: u64,
     pub gpu_idle_us_total: u64,
     pub slo_goodput_ratio: f64,
+    #[serde(default)]
+    pub policy_action_independent_total: u64,
+    #[serde(default)]
+    pub policy_action_coalesce_total: u64,
+    #[serde(default)]
+    pub policy_action_cache_batch_total: u64,
+    #[serde(default)]
+    pub policy_action_critical_path_total: u64,
+    #[serde(default)]
+    pub policy_action_defer_total: u64,
+    #[serde(default)]
+    pub policy_action_predictive_retain_total: u64,
+    #[serde(default)]
+    pub starvation_promotions_total: u64,
+    #[serde(default)]
+    pub request_slo_met_total: u64,
+    #[serde(default)]
+    pub request_slo_violated_total: u64,
     pub ttft_us: LatencySummary,
     pub ttfb_us: LatencySummary,
     pub tpot_us: LatencySummary,
@@ -87,6 +105,15 @@ pub struct MetricsRegistry {
     pub scheduler_steps_total: AtomicU64,
     pub gpu_active_us_total: AtomicU64,
     pub gpu_idle_us_total: AtomicU64,
+    pub policy_action_independent_total: AtomicU64,
+    pub policy_action_coalesce_total: AtomicU64,
+    pub policy_action_cache_batch_total: AtomicU64,
+    pub policy_action_critical_path_total: AtomicU64,
+    pub policy_action_defer_total: AtomicU64,
+    pub policy_action_predictive_retain_total: AtomicU64,
+    pub starvation_promotions_total: AtomicU64,
+    pub request_slo_met_total: AtomicU64,
+    pub request_slo_violated_total: AtomicU64,
     pub goodput: GoodputTracker,
     pub ttft_us: LatencyHistogram,
     pub ttfb_us: LatencyHistogram,
@@ -132,6 +159,15 @@ impl MetricsRegistry {
             scheduler_steps_total: AtomicU64::new(0),
             gpu_active_us_total: AtomicU64::new(0),
             gpu_idle_us_total: AtomicU64::new(0),
+            policy_action_independent_total: AtomicU64::new(0),
+            policy_action_coalesce_total: AtomicU64::new(0),
+            policy_action_cache_batch_total: AtomicU64::new(0),
+            policy_action_critical_path_total: AtomicU64::new(0),
+            policy_action_defer_total: AtomicU64::new(0),
+            policy_action_predictive_retain_total: AtomicU64::new(0),
+            starvation_promotions_total: AtomicU64::new(0),
+            request_slo_met_total: AtomicU64::new(0),
+            request_slo_violated_total: AtomicU64::new(0),
             goodput: GoodputTracker::new(slo_config),
             ttft_us: LatencyHistogram::new(),
             ttfb_us: LatencyHistogram::new(),
@@ -172,6 +208,15 @@ impl MetricsRegistry {
             gpu_active_us_total: self.gpu_active_us_total.load(Ordering::Relaxed),
             gpu_idle_us_total: self.gpu_idle_us_total.load(Ordering::Relaxed),
             slo_goodput_ratio: self.goodput.goodput_ratio(),
+            policy_action_independent_total: self.policy_action_independent_total.load(Ordering::Relaxed),
+            policy_action_coalesce_total: self.policy_action_coalesce_total.load(Ordering::Relaxed),
+            policy_action_cache_batch_total: self.policy_action_cache_batch_total.load(Ordering::Relaxed),
+            policy_action_critical_path_total: self.policy_action_critical_path_total.load(Ordering::Relaxed),
+            policy_action_defer_total: self.policy_action_defer_total.load(Ordering::Relaxed),
+            policy_action_predictive_retain_total: self.policy_action_predictive_retain_total.load(Ordering::Relaxed),
+            starvation_promotions_total: self.starvation_promotions_total.load(Ordering::Relaxed),
+            request_slo_met_total: self.request_slo_met_total.load(Ordering::Relaxed),
+            request_slo_violated_total: self.request_slo_violated_total.load(Ordering::Relaxed),
             ttft_us: self.ttft_us.summary(),
             ttfb_us: self.ttfb_us.summary(),
             tpot_us: self.tpot_us.summary(),
@@ -211,6 +256,15 @@ impl MetricsRegistry {
              agent_infer_preemptions_total {}\n\
              agent_infer_scheduler_steps_total {}\n\
              agent_infer_slo_goodput_ratio {:.6}\n\
+             agent_infer_policy_action_independent_total {}\n\
+             agent_infer_policy_action_coalesce_total {}\n\
+             agent_infer_policy_action_cache_batch_total {}\n\
+             agent_infer_policy_action_critical_path_total {}\n\
+             agent_infer_policy_action_defer_total {}\n\
+             agent_infer_policy_action_predictive_retain_total {}\n\
+             agent_infer_starvation_promotions_total {}\n\
+             agent_infer_request_slo_met_total {}\n\
+             agent_infer_request_slo_violated_total {}\n\
              agent_infer_ttft_us_p50 {}\n\
              agent_infer_ttft_us_p95 {}\n\
              agent_infer_ttft_us_p99 {}\n\
@@ -241,6 +295,15 @@ impl MetricsRegistry {
             s.preemptions_total,
             s.scheduler_steps_total,
             s.slo_goodput_ratio,
+            s.policy_action_independent_total,
+            s.policy_action_coalesce_total,
+            s.policy_action_cache_batch_total,
+            s.policy_action_critical_path_total,
+            s.policy_action_defer_total,
+            s.policy_action_predictive_retain_total,
+            s.starvation_promotions_total,
+            s.request_slo_met_total,
+            s.request_slo_violated_total,
             s.ttft_us.p50_us,
             s.ttft_us.p95_us,
             s.ttft_us.p99_us,

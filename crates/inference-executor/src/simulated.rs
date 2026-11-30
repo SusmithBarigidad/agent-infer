@@ -57,6 +57,16 @@ impl GpuProfile {
         eager_launch_overhead_us: 160,
         graph_replay_overhead_us: 160,
     };
+
+    /// Empirically calibrated profile fitted via OLS to physical NVIDIA A40 48 GB (`EXP-14` Stage 4, BF16).
+    pub const A40_48GB_CALIBRATED: Self = Self {
+        name: "NVIDIA-A40-48GB-EXP14-Calibrated (Simulated)",
+        bf16_tflops: 149.7,
+        mem_bandwidth_gbps: 696.0,
+        vram_gb: 48.0,
+        eager_launch_overhead_us: 220,
+        graph_replay_overhead_us: 15,
+    };
 }
 
 /// Controls whether `SimulatedGpuExecutor` returns immediately or sleeps for roofline step duration.
@@ -68,6 +78,9 @@ pub enum SimulationTimingMode {
     CalibratedLatency,
     /// Scales simulated GPU latency by `1 / speed_factor` (e.g. 10x faster deterministic wall-clock).
     ScaledLatency(u32),
+    /// Zero OS sleep while reporting modeled `est_us` in `StepOutput::step_exec_us` for
+    /// deterministic virtual-clock discrete-event simulation.
+    VirtualCalibrated,
 }
 
 /// Deterministic GPU simulator modeling prefill compute, decode memory bandwidth, KV capacity,
@@ -128,6 +141,41 @@ impl SimulatedGpuExecutor {
             self.profile.eager_launch_overhead_us
         };
 
+        if self.profile.name == GpuProfile::A40_48GB_CALIBRATED.name {
+            let (decode_base, decode_seq, decode_kv_tok, prefill_base, prefill_tok_slope, alpha) =
+                match self.preset {
+                    ModelPreset::Qwen3_8B => (29_500.0, 320.0, 0.52, 12_800.0, 190.0, 0.05),
+                    ModelPreset::Qwen3_4B => (16_000.0, 220.0, 0.38, 8_500.0, 112.0, 0.05),
+                    ModelPreset::Qwen3_0_6B => (4_400.0, 150.0, 0.22, 4_500.0, 42.0, 0.05),
+                    ModelPreset::TinyTest => (500.0, 45.0, 0.10, 600.0, 8.0, 0.08),
+                };
+            let decode_kv_tokens: usize = batch
+                .sequences
+                .iter()
+                .filter(|s| !s.is_prefill_chunk)
+                .map(|s| s.position_offset + 1)
+                .sum();
+            let occ = (batch.sequences.len() as f64 / 64.0).clamp(0.0, 1.0);
+            let mut decode_us = if decode_cnt > 0 {
+                decode_base
+                    + decode_seq * (decode_cnt as f64)
+                    + decode_kv_tok * (decode_kv_tokens as f64)
+            } else {
+                0.0
+            };
+            if pure_decode && !self.enable_cuda_graphs {
+                decode_us *= 1.25;
+            }
+            let prefill_us = if prefill_toks > 0 {
+                let floor = if decode_cnt == 0 { prefill_base } else { 0.0 };
+                floor + prefill_tok_slope * (prefill_toks as f64) * (1.0 + alpha * occ)
+            } else {
+                0.0
+            };
+            let total_us = (decode_us + prefill_us).round() as u64;
+            return (total_us, launch_us, graph_replayed);
+        }
+
         // Compute-bound prefill term: FLOPs / (effective 55% MFU TFLOPS)
         let effective_flops_per_us = self.profile.bf16_tflops * 1e6 * 0.55;
         let prefill_compute_us = if prefill_toks > 0 {
@@ -180,7 +228,7 @@ impl ModelExecutor for SimulatedGpuExecutor {
         let (est_us, launch_us, graph_replayed) = self.estimate_step_latency_us(batch);
 
         match self.timing {
-            SimulationTimingMode::ZeroDelay => {}
+            SimulationTimingMode::ZeroDelay | SimulationTimingMode::VirtualCalibrated => {}
             SimulationTimingMode::CalibratedLatency => {
                 if est_us > 0 {
                     std::thread::sleep(Duration::from_micros(est_us));

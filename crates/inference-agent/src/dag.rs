@@ -372,6 +372,67 @@ impl AgentDagManager {
         self.nodes.get(request_id).map(|n| n.state)
     }
 
+    /// Returns the computed critical-path work/token estimate downstream of `request_id`,
+    /// or `0` if the request is absent from the DAG.
+    pub fn remaining_critical_path_tokens(&self, request_id: &str) -> usize {
+        self.nodes
+            .get(request_id)
+            .map(|n| n.critical_path_units as usize)
+            .unwrap_or(0)
+    }
+
+    /// Returns the number of direct/transitive uncompleted downstream nodes depending on `request_id`.
+    pub fn pending_descendant_count(&self, request_id: &str) -> usize {
+        let Some(root) = self.nodes.get(request_id) else {
+            return 0;
+        };
+        let mut count = 0usize;
+        let mut stack: Vec<&str> = root.dependents.iter().map(|s| s.as_str()).collect();
+        let mut visited = FxHashSet::default();
+        while let Some(cid) = stack.pop() {
+            if !visited.insert(cid) {
+                continue;
+            }
+            if let Some(child) = self.nodes.get(cid) {
+                if matches!(
+                    child.state,
+                    AgentNodeState::WaitingOnDeps | AgentNodeState::Ready | AgentNodeState::Running
+                ) {
+                    count += 1;
+                    for d in &child.dependents {
+                        stack.push(d.as_str());
+                    }
+                }
+            }
+        }
+        count
+    }
+
+    /// Returns true if `request_id` lies on the longest critical path of any active sibling set
+    /// (i.e., its critical-path work exceeds a single isolated node or is strictly maximal among
+    /// ready nodes in the same session).
+    pub fn is_on_critical_path(&self, request_id: &str) -> bool {
+        let Some(node) = self.nodes.get(request_id) else {
+            return false;
+        };
+        if node.critical_path_units > node.estimated_work_units {
+            return true;
+        }
+        if let Some(ref sid) = node.metadata.session_id {
+            if let Some(peers) = self.sessions.get(sid) {
+                let max_peer_cp = peers
+                    .iter()
+                    .filter_map(|id| self.nodes.get(id))
+                    .filter(|p| matches!(p.state, AgentNodeState::Ready | AgentNodeState::Running))
+                    .map(|p| p.critical_path_units)
+                    .max()
+                    .unwrap_or(0);
+                return max_peer_cp > 0 && node.critical_path_units >= max_peer_cp;
+            }
+        }
+        false
+    }
+
     pub fn session_nodes(&self, session_id: &str) -> Vec<(String, AgentNodeState, u64)> {
         self.sessions
             .get(session_id)

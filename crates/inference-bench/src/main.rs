@@ -1,5 +1,8 @@
+use std::path::PathBuf;
+
 use clap::{Parser, Subcommand};
 use inference_bench::ablation::run_ablation_suite;
+use inference_bench::phase4::run_phase4_eval;
 use inference_bench::runner::{
     run_candle_validation, run_chunked_prefill_study, run_http_benchmark, run_in_process_workload,
     run_parity_bench, run_pretrained_qwen3_validation, run_strategy_comparison,
@@ -81,6 +84,13 @@ enum Command {
         max_tokens: usize,
         #[arg(long)]
         dtype: Option<String>,
+    },
+    /// Run Phase 4 (EXP-15) calibration verification, tuning, held-out comparison, sensitivity & ablation suite
+    Phase4Eval {
+        #[arg(long, default_value = "results/exp15_acaas")]
+        output_dir: PathBuf,
+        #[arg(long, default_value_t = 5)]
+        seeds: usize,
     },
 }
 
@@ -225,6 +235,9 @@ async fn main() -> anyhow::Result<()> {
                 max_tokens,
                 dtype.as_deref(),
             )?;
+        }
+        Command::Phase4Eval { output_dir, seeds } => {
+            run_phase4_eval(&output_dir, seeds)?;
         }
     }
     Ok(())

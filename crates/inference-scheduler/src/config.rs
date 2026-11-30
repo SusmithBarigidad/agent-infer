@@ -1,6 +1,9 @@
 use inference_cache::KvDtype;
 use serde::{Deserialize, Serialize};
 
+use crate::cost_model::HardwareCostModel;
+use crate::policy::{AcaasConfig, SchedulingPolicy};
+
 /// Prefill chunking strategy used when interleaving prefill and decode in continuous batching.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -64,12 +67,20 @@ pub struct SchedulerConfig {
     pub kv_high_watermark: f64,
     pub max_waiting_requests: usize,
     pub coalesce: CoalesceConfig,
+    /// High-level scheduling algorithm (`AdaptiveCostAware` by default).
+    pub policy: SchedulingPolicy,
+    /// Interpretable hyperparameters for `AdaptiveCostAware`.
+    pub acaas: AcaasConfig,
+    /// Calibrated hardware execution cost model (updated online via `observe_step`).
+    pub cost_model: HardwareCostModel,
 }
 
 impl Default for SchedulerConfig {
     fn default() -> Self {
+        let model_id = "Qwen/Qwen3-8B".to_string();
+        let cost_model = HardwareCostModel::for_model_id(&model_id);
         Self {
-            model_id: "Qwen/Qwen3-8B".to_string(),
+            model_id,
             rope_config_hash: 0x517cc1b727220a95,
             kv_dtype: KvDtype::Bf16,
             block_size_tokens: 16,
@@ -85,11 +96,64 @@ impl Default for SchedulerConfig {
             kv_high_watermark: 0.92,
             max_waiting_requests: 1024,
             coalesce: CoalesceConfig::default(),
+            policy: SchedulingPolicy::AdaptiveCostAware,
+            acaas: AcaasConfig::default(),
+            cost_model,
         }
     }
 }
 
 impl SchedulerConfig {
+    /// Applies a named `SchedulingPolicy`, aligning boolean feature gates cleanly.
+    pub fn with_policy(mut self, policy: SchedulingPolicy) -> Self {
+        self.policy = policy;
+        match policy {
+            SchedulingPolicy::Fifo => {
+                self.enable_radix_cache = false;
+                self.enable_predictive_retention = false;
+                self.enable_agent_critical_path = false;
+                self.coalesce.enabled = false;
+            }
+            SchedulingPolicy::LongestPrefixMatch => {
+                self.enable_radix_cache = true;
+                self.enable_predictive_retention = false;
+                self.enable_agent_critical_path = false;
+                self.coalesce.enabled = false;
+            }
+            SchedulingPolicy::UnconditionalCoalescing => {
+                self.enable_radix_cache = true;
+                self.enable_predictive_retention = false;
+                self.enable_agent_critical_path = false;
+                self.coalesce.enabled = true;
+            }
+            SchedulingPolicy::CriticalPathOnly => {
+                self.enable_radix_cache = true;
+                self.enable_predictive_retention = false;
+                self.enable_agent_critical_path = true;
+                self.coalesce.enabled = false;
+            }
+            SchedulingPolicy::ContinuumTtl => {
+                self.enable_radix_cache = true;
+                self.enable_predictive_retention = true;
+                self.enable_agent_critical_path = false;
+                self.coalesce.enabled = false;
+            }
+            SchedulingPolicy::TopasWorkflow => {
+                self.enable_radix_cache = true;
+                self.enable_predictive_retention = true;
+                self.enable_agent_critical_path = true;
+                self.coalesce.enabled = false;
+            }
+            SchedulingPolicy::AdaptiveCostAware => {
+                self.enable_radix_cache = true;
+                self.enable_predictive_retention = true;
+                self.enable_agent_critical_path = true;
+                self.coalesce.enabled = true;
+            }
+        }
+        self
+    }
+
     /// Resolves effective chunking policy, honoring `enable_chunked_prefill = false` overrides.
     pub fn effective_chunk_policy(&self) -> ChunkedPrefillPolicy {
         if !self.enable_chunked_prefill {

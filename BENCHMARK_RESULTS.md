@@ -267,3 +267,21 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 - **Output Correctness**: **10/10** greedy outputs (`Qwen3-8B` & `Qwen3-0.6B` Stage 3 & Stage 4) match `vLLM 0.34.0` and `SGLang 0.5.9` character-for-character (`rust_code` on `8B` stops earlier at `117` chars vs `vLLM` `144`, identical over `0..117`).
 - **Prefix Reuse & Scheduling**: `129,856` reused prefix tokens on `8B Stage 4` (`129,872` on `0.6B`) with `0` redundant prefill tokens and `36 µs` (`8B`) / `21 µs` (`0.6B`) P50 scheduler overhead.
 - **Honest Diagnostic Caveats**: (1) Upstream FlashInfer HEAD C++ build (`FLASHINFER_INCLUDE_DIR`) failed with 15 errors (`DefaultAttention` removed, changed `BatchDecodeParams`, `fastdiv.cuh`), so Stage 3/4 use our custom SM_86 kernels; (2) `ncu` returned `ERR_NVGPUCTRPERM` inside the RunPod container; (3) CUDA Graph decode bucket instantiation regressed `mixed_prefill_decode` (`4.77s -> 7.09s`) relative to Stage 3; (4) `long_prefills` (`len > 16`) still retain `index_select`+`repeat_kv` Candle overhead explaining the remaining `1.4x–2.9x` gap on bursty prefill/decode workloads vs FlashAttention-2/FlashInfer.
+
+---
+
+## 11. Phase 4 Adaptive Cost-Aware Agent Scheduling (`EXP-15`)
+
+> **A40-Calibrated Discrete-Event Simulation + Local Real CPU Tensor Validation (Zero RunPod Spend)**: Calibrated `HardwareCostModel` & `AcaasDecisionEngine` (`cost_model.rs`, `policy.rs`) against physical A40 `EXP-14` (`cold_c1..c64` TPOT error `0.0%–3.3%` on `8B`, overall 16-workload `TPOT MAPE = 17.88%`) and evaluated across separate Tuning (4 workloads) and Held-Out (7 unseen workloads × 5 seeds) suites vs 6 baselines (`fifo`, `lpm`, `unconditional_coalescing`, `critical_path_only`, `continuum_ttl`, `topas_workflow`). Full mathematical formulation, sensitivity, ablations, and negative trade-offs in [EXP-15](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-15_adaptive_cost_aware_scheduling.md).
+
+| Held-Out Workload (5 Seeds) | `FIFO` WCT P95 / SLO | `LPM` / `Continuum` WCT P95 / SLO | `TOPAS`-like WCT P95 / SLO | `ACAAS` WCT P95 / SLO | Key Finding |
+|---|---|---|---|---|---|
+| `eval_staggered_fanout` | 5,560.6 ms / 0.0% | 2,445.1 ms / 36.2% | 2,394.6 ms / 38.6% | **1,041.2 ± 33 ms / 100.0%** | **5.34x** WCT P95 vs FIFO, **2.30x** vs TOPAS |
+| `eval_mixed_slo_contention` | **2,972.6 ms** / 37.5% | **2,972.6 ms** / 37.5% | **2,972.6 ms** / 37.5% | 3,216.7 ms / **93.8%** | **+56.3 pp** SLO goodput (WCT P50 `-43.8%`) |
+| `eval_tight_kv_eviction_storm` | 3,236.5 ms / 46.7% | 3,323.5 ms / 60.0% | 3,160.8 ms / 56.7% | **3,023.4 ± 34 ms / 74.0%** | Fewest KV evictions (`383` vs `407–443`) |
+| `eval_asymmetric_agent_dags` | 7,088.2 ms / 28.6% | 4,859.2 ms / 28.6% | **4,416.8 ms** / 28.6% | 4,446.3 ms / 28.6% | `-37.3%` vs FIFO, `-10.6%` MaxWait vs TOPAS |
+| `eval_metadata_free_openai` | 2,700.9 ms / 0.0% | 2,048.9 ms / 60.8% | 2,047.8 ms / 56.7% | **1,951.5 ± 40 ms / 72.5%** | Graceful fallback (`235.8 tok/s`, `+40%`) |
+| `eval_starvation_stress` | 3,835.7 ms / 18.8% | **2,159.8 ms** / 28.1% | 3,044.4 ms / **37.5%** | 2,216.7 ms / **37.5%** | `-21.8%` MaxWait & higher Jain vs TOPAS |
+| `eval_low_prefix_overlap` | 2,152.7 ms / 11.7% | 2,152.7 ms / 11.7% | 2,152.7 ms / 11.7% | 2,152.7 ms / 11.7% | Zero regression (`1 µs` CPU step P50) |
+
+- **Local Real-Tensor Validation (`PagedCandleQwen3Executor` `TinyTest` CPU)**: `100%` greedy token parity with FIFO, `0` redundant prefill tokens (`1,152 -> 256` computed, `896` reused/avoided), `1.77x` faster wall time (`14.02 -> 7.93 ms`), `3 µs` scheduler P50.

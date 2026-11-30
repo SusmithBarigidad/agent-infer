@@ -5,7 +5,9 @@ use inference_executor::{
     CandleDeviceKind, ModelPreset, PagedExecutorOptConfig, SimulationTimingMode,
 };
 use inference_metrics::init_tracing;
-use inference_scheduler::{ChunkedPrefillPolicy, CoalesceConfig, SchedulerConfig};
+use inference_scheduler::{
+    ChunkedPrefillPolicy, CoalesceConfig, HardwareCostModel, SchedulerConfig, SchedulingPolicy,
+};
 use inference_server::{build_app_state, build_router, BackendChoice, ServerConfig};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -42,6 +44,17 @@ enum CliModel {
 enum CliSimMode {
     Zero,
     Calibrated,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliSchedulingPolicy {
+    Fifo,
+    Lpm,
+    UnconditionalCoalescing,
+    CriticalPath,
+    ContinuumTtl,
+    TopasWorkflow,
+    Acaas,
 }
 
 #[derive(Parser, Debug)]
@@ -91,12 +104,57 @@ struct Args {
     disable_cuda_graphs: bool,
     #[arg(long, default_value_t = false)]
     use_flashinfer: bool,
+    #[arg(long, value_enum, default_value_t = CliSchedulingPolicy::Acaas)]
+    scheduling_policy: CliSchedulingPolicy,
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     init_tracing("info");
     let args = Args::parse();
+
+    let model_preset = match args.model_preset {
+        CliModel::TinyTest => ModelPreset::TinyTest,
+        CliModel::Qwen3_0_6b => ModelPreset::Qwen3_0_6B,
+        CliModel::Qwen3_4b => ModelPreset::Qwen3_4B,
+        CliModel::Qwen3_8b => ModelPreset::Qwen3_8B,
+    };
+    let policy = match args.scheduling_policy {
+        CliSchedulingPolicy::Fifo => SchedulingPolicy::Fifo,
+        CliSchedulingPolicy::Lpm => SchedulingPolicy::LongestPrefixMatch,
+        CliSchedulingPolicy::UnconditionalCoalescing => SchedulingPolicy::UnconditionalCoalescing,
+        CliSchedulingPolicy::CriticalPath => SchedulingPolicy::CriticalPathOnly,
+        CliSchedulingPolicy::ContinuumTtl => SchedulingPolicy::ContinuumTtl,
+        CliSchedulingPolicy::TopasWorkflow => SchedulingPolicy::TopasWorkflow,
+        CliSchedulingPolicy::Acaas => SchedulingPolicy::AdaptiveCostAware,
+    };
+    let mut sched_cfg = SchedulerConfig::default().with_policy(policy);
+    sched_cfg.cost_model = HardwareCostModel::for_preset_a40(model_preset);
+    sched_cfg.enable_overlap_scheduling = args.overlap;
+    sched_cfg.use_lockfree_queue = args.lockfree_queue;
+    if args.disable_radix_cache {
+        sched_cfg.enable_radix_cache = false;
+        sched_cfg.enable_predictive_retention = false;
+        sched_cfg.coalesce.enabled = false;
+    }
+    if args.disable_coalescing {
+        sched_cfg.coalesce.enabled = false;
+    }
+    if args.disable_critical_path {
+        sched_cfg.enable_agent_critical_path = false;
+    }
+    sched_cfg.max_prefill_tokens_per_step = args.max_prefill_tokens.max(64);
+    sched_cfg.max_batch_size = args.max_batch_size.max(1);
+    sched_cfg.chunked_prefill_policy = match args.chunked_prefill_policy {
+        CliChunkedPolicy::Disabled => ChunkedPrefillPolicy::Disabled,
+        CliChunkedPolicy::FixedEqualSplit => ChunkedPrefillPolicy::FixedEqualSplit,
+        CliChunkedPolicy::Sequential256 => ChunkedPrefillPolicy::SequentialFixed(256),
+        CliChunkedPolicy::Adaptive => ChunkedPrefillPolicy::Adaptive,
+    };
+    sched_cfg.coalesce = CoalesceConfig {
+        enabled: sched_cfg.coalesce.enabled && !args.disable_coalescing && !args.disable_radix_cache,
+        ..sched_cfg.coalesce
+    };
 
     let cfg = ServerConfig {
         host: args.host.clone(),
@@ -111,12 +169,7 @@ async fn main() -> anyhow::Result<()> {
             CliDevice::Metal => CandleDeviceKind::Metal,
             CliDevice::Cuda => CandleDeviceKind::Cuda,
         },
-        model_preset: match args.model_preset {
-            CliModel::TinyTest => ModelPreset::TinyTest,
-            CliModel::Qwen3_0_6b => ModelPreset::Qwen3_0_6B,
-            CliModel::Qwen3_4b => ModelPreset::Qwen3_4B,
-            CliModel::Qwen3_8b => ModelPreset::Qwen3_8B,
-        },
+        model_preset,
         weights_dir: args.weights_dir,
         tokenizer_path: args.tokenizer,
         dtype: args.dtype,
@@ -125,26 +178,7 @@ async fn main() -> anyhow::Result<()> {
             CliSimMode::Calibrated => SimulationTimingMode::CalibratedLatency,
         },
         kv_blocks: args.kv_blocks,
-        scheduler: SchedulerConfig {
-            enable_overlap_scheduling: args.overlap,
-            use_lockfree_queue: args.lockfree_queue,
-            enable_radix_cache: !args.disable_radix_cache,
-            enable_predictive_retention: !args.disable_radix_cache,
-            enable_agent_critical_path: !args.disable_critical_path,
-            max_prefill_tokens_per_step: args.max_prefill_tokens.max(64),
-            max_batch_size: args.max_batch_size.max(1),
-            chunked_prefill_policy: match args.chunked_prefill_policy {
-                CliChunkedPolicy::Disabled => ChunkedPrefillPolicy::Disabled,
-                CliChunkedPolicy::FixedEqualSplit => ChunkedPrefillPolicy::FixedEqualSplit,
-                CliChunkedPolicy::Sequential256 => ChunkedPrefillPolicy::SequentialFixed(256),
-                CliChunkedPolicy::Adaptive => ChunkedPrefillPolicy::Adaptive,
-            },
-            coalesce: CoalesceConfig {
-                enabled: !args.disable_coalescing && !args.disable_radix_cache,
-                ..Default::default()
-            },
-            ..Default::default()
-        },
+        scheduler: sched_cfg,
         paged_opts: PagedExecutorOptConfig {
             enable_fused_projections: !args.disable_fused_projections,
             enable_cuda_paged_attn: !args.disable_cuda_paged_attn,

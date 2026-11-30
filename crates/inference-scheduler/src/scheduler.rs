@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -16,7 +16,20 @@ use crate::coalescing::{
     CoalesceDecision, InFlightPrefixTracker, PrefixFailureReason, SharedPrefixState,
 };
 use crate::config::{ChunkedPrefillPolicy, SchedulerConfig};
+use crate::cost_model::HardwareCostModel;
+use crate::policy::{
+    AcaasDecisionEngine, RequestObservation, SchedulingAction, SchedulingPolicy, SystemObservation,
+};
 use crate::request::{InferenceRequest, RequestCompletionStats, RequestError, TokenEvent};
+
+/// Timing source for `ContinuousBatchScheduler`. `System` is used in production/GPU execution;
+/// `Virtual` enables deterministic discrete-event simulation calibrated from physical GPU timings.
+#[derive(Debug, Clone, Default)]
+pub enum SchedulerClock {
+    #[default]
+    System,
+    Virtual(Arc<AtomicU64>),
+}
 
 #[derive(Debug, Error)]
 pub enum SchedulerError {
@@ -41,16 +54,20 @@ struct SequenceState {
     cancel_flag: Arc<AtomicBool>,
     submitted_at: Instant,
     submitted_at_ms: u64,
+    submitted_logical_us: u64,
     computed_tokens: usize,
     prefix_hit_tokens: usize,
     generated_tokens: usize,
     first_token_at: Option<Instant>,
+    first_token_logical_us: Option<u64>,
     last_token_at: Option<Instant>,
+    last_token_logical_us: Option<u64>,
     scheduler_overhead_us: u64,
     block_table: PagedBlockTable,
     radix_handle: Option<RadixNodeHandle>,
     needs_radix_insert: bool,
     bypass_coalesce: bool,
+    defer_count: u32,
     promised_coalesce_tokens: usize,
     waited_leader_seq_id: Option<u64>,
     all_tokens: Vec<u32>,
@@ -63,6 +80,11 @@ pub struct PreparedStep {
     pub prepare_us: u64,
     /// When `ModelExecutor::supports_external_paged_kv()` is true, prefill skips cached prefix tokens.
     pub supports_external_paged_kv: bool,
+    /// Step-level decode count and avg active KV tokens cached for post-step online cost calibration.
+    pub decode_batch_count: usize,
+    pub prefill_tokens_count: usize,
+    pub avg_active_kv_tokens: usize,
+    pub batch_occupancy: f64,
 }
 
 /// Continuous batching scheduler unifying RadixCache, PagedBlockTable, and AgentDagManager.
@@ -72,6 +94,12 @@ pub struct ContinuousBatchScheduler {
     radix: RadixCache,
     dag: AgentDagManager,
     metrics: Arc<inference_metrics::MetricsRegistry>,
+    clock: SchedulerClock,
+    policy_engine: AcaasDecisionEngine,
+    cost_model: HardwareCostModel,
+    avg_step_ms_ewma: f64,
+    session_last_completed_ms: FxHashMap<String, u64>,
+    session_inferred_pause_ms: FxHashMap<String, u64>,
     start_epoch: Instant,
     next_seq_id: u64,
     step_counter: u64,
@@ -95,13 +123,42 @@ impl ContinuousBatchScheduler {
         metrics: Arc<inference_metrics::MetricsRegistry>,
         supports_external_paged_kv: bool,
     ) -> Self {
+        Self::new_with_clock(
+            cfg,
+            pool,
+            metrics,
+            supports_external_paged_kv,
+            SchedulerClock::System,
+        )
+    }
+
+    pub fn new_with_clock(
+        cfg: SchedulerConfig,
+        pool: BlockPool,
+        metrics: Arc<inference_metrics::MetricsRegistry>,
+        supports_external_paged_kv: bool,
+        clock: SchedulerClock,
+    ) -> Self {
         let block_size = cfg.block_size_tokens;
+        let policy_engine = AcaasDecisionEngine::new(
+            cfg.policy,
+            cfg.acaas,
+            cfg.coalesce.min_adaptive_chunk_tokens.min(64),
+        );
+        let cost_model = cfg.cost_model;
+        let avg_step_ms_ewma = (cost_model.decode_base_us / 1000.0).max(5.0);
         Self {
             cfg,
             pool,
             radix: RadixCache::new(block_size),
             dag: AgentDagManager::new(),
             metrics,
+            clock,
+            policy_engine,
+            cost_model,
+            avg_step_ms_ewma,
+            session_last_completed_ms: FxHashMap::default(),
+            session_inferred_pause_ms: FxHashMap::default(),
             start_epoch: Instant::now(),
             next_seq_id: 1,
             step_counter: 0,
@@ -119,9 +176,24 @@ impl ContinuousBatchScheduler {
         }
     }
 
+    pub fn cost_model(&self) -> &HardwareCostModel {
+        &self.cost_model
+    }
+
+    #[inline]
+    fn now_us(&self) -> u64 {
+        match &self.clock {
+            SchedulerClock::System => self.start_epoch.elapsed().as_micros() as u64,
+            SchedulerClock::Virtual(v) => v.load(Ordering::Acquire),
+        }
+    }
+
     #[inline]
     fn now_ms(&self) -> u64 {
-        self.start_epoch.elapsed().as_millis() as u64
+        match &self.clock {
+            SchedulerClock::System => self.start_epoch.elapsed().as_millis() as u64,
+            SchedulerClock::Virtual(v) => v.load(Ordering::Acquire) / 1000,
+        }
     }
 
     pub fn has_pending_work(&self) -> bool {
@@ -164,7 +236,16 @@ impl ContinuousBatchScheduler {
         }
         let seq_id = self.next_seq_id;
         self.next_seq_id += 1;
-        let now_ms = self.now_ms();
+        let now_us = self.now_us();
+        let now_ms = now_us / 1000;
+        if let Some(ref sid) = sub.req.agent.session_id {
+            if let Some(prev_end_ms) = self.session_last_completed_ms.get(sid).copied() {
+                let gap = now_ms.saturating_sub(prev_end_ms);
+                if gap > 0 && gap <= 30_000 {
+                    self.session_inferred_pause_ms.insert(sid.clone(), gap);
+                }
+            }
+        }
         let namespace = CacheNamespaceKey::new(
             &self.cfg.model_id,
             sub.req.agent.effective_tenant(),
@@ -208,16 +289,20 @@ impl ContinuousBatchScheduler {
             cancel_flag: sub.cancel_flag,
             submitted_at: sub.submitted_at,
             submitted_at_ms: now_ms,
+            submitted_logical_us: now_us,
             computed_tokens: 0,
             prefix_hit_tokens: 0,
             generated_tokens: 0,
             first_token_at: None,
+            first_token_logical_us: None,
             last_token_at: None,
+            last_token_logical_us: None,
             scheduler_overhead_us: 0,
             block_table: PagedBlockTable::new(self.cfg.block_size_tokens),
             radix_handle: None,
             needs_radix_insert: false,
             bypass_coalesce: false,
+            defer_count: 0,
             promised_coalesce_tokens: 0,
             waited_leader_seq_id: None,
             all_tokens,
@@ -240,6 +325,138 @@ impl ContinuousBatchScheduler {
         }
         let _ = seq.block_table.release_all(&mut self.pool);
         self.id_to_seq_id.remove(&seq.req.request_id);
+    }
+
+    fn build_system_observation(&self) -> SystemObservation {
+        let max_batch = self.cfg.max_batch_size.max(1);
+        let mut running_decode_count = 0usize;
+        let mut total_kv_tokens = 0usize;
+        let mut queued_prefill_tokens = 0usize;
+        let mut min_active_tpot_slo_us: Option<u64> = None;
+
+        for s in &self.running {
+            let prompt_len = s.req.prompt_tokens.len();
+            if s.computed_tokens >= prompt_len {
+                running_decode_count += 1;
+                if let Some(tpot_ms) = s.req.agent.tpot_slo_ms {
+                    let tpot_us = tpot_ms.saturating_mul(1000);
+                    min_active_tpot_slo_us = Some(match min_active_tpot_slo_us {
+                        Some(cur) => cur.min(tpot_us),
+                        None => tpot_us,
+                    });
+                }
+            } else {
+                queued_prefill_tokens += prompt_len - s.computed_tokens;
+            }
+            total_kv_tokens += s.computed_tokens;
+        }
+        for s in &self.waiting_ready {
+            queued_prefill_tokens += s.req.prompt_tokens.len().saturating_sub(s.computed_tokens);
+        }
+
+        let avg_active_kv_tokens = if self.running.is_empty() {
+            0
+        } else {
+            total_kv_tokens / self.running.len()
+        };
+        SystemObservation {
+            gpu_batch_occupancy: (self.running.len() as f64 / max_batch as f64).clamp(0.0, 1.0),
+            kv_memory_pressure: self.pool.utilization(),
+            running_decode_count,
+            avg_active_kv_tokens,
+            min_active_tpot_slo_us,
+            queued_prefill_tokens,
+            avg_step_ms: self.avg_step_ms_ewma,
+            waiting_ready_count: self.waiting_ready.len(),
+        }
+    }
+
+    fn build_request_observation(
+        &self,
+        s: &SequenceState,
+        warm_cache_tokens: usize,
+        now_ms: u64,
+    ) -> RequestObservation {
+        let has_hints = s.req.agent.has_agent_hints();
+        let (critical_path_tokens, pending_descendants) =
+            if has_hints && s.req.agent.has_dag_constraints() {
+                (
+                    self.dag.remaining_critical_path_tokens(&s.req.request_id),
+                    self.dag.pending_descendant_count(&s.req.request_id),
+                )
+            } else {
+                (0, 0)
+            };
+        let inferred_pause = s
+            .req
+            .agent
+            .expected_tool_pause_ms
+            .or_else(|| {
+                s.req
+                    .agent
+                    .session_id
+                    .as_ref()
+                    .and_then(|sid| self.session_inferred_pause_ms.get(sid).copied())
+            });
+        let prompt_tokens = s.req.prompt_tokens.len();
+        RequestObservation {
+            prompt_tokens,
+            warm_cache_tokens,
+            uncached_tokens: prompt_tokens.saturating_sub(warm_cache_tokens),
+            request_age_ms: now_ms.saturating_sub(s.submitted_at_ms),
+            critical_path_tokens,
+            pending_descendants,
+            expected_followup: s.req.agent.expected_followup,
+            expected_tool_pause_ms: inferred_pause,
+            ttft_slo_ms: s.req.agent.ttft_slo_ms.or(s.req.agent.deadline_ms),
+            tpot_slo_ms: s.req.agent.tpot_slo_ms,
+            user_priority: s.req.agent.priority.unwrap_or(0),
+            has_agent_hints: has_hints,
+        }
+    }
+
+    fn compute_retention_bonus_for(&self, s: &SequenceState, sys: &SystemObservation) -> u64 {
+        if !self.cfg.enable_predictive_retention {
+            return 0;
+        }
+        let obs = self.build_request_observation(s, s.prefix_hit_tokens, self.now_ms());
+        let bonus = self.policy_engine.compute_retention_bonus(&obs, sys);
+        if bonus > 0 {
+            self.metrics
+                .policy_action_predictive_retain_total
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        bonus
+    }
+
+    fn attach_coalesced_follower(
+        &mut self,
+        mut candidate: SequenceState,
+        leader_seq_id: u64,
+        shared_tokens: usize,
+        now_ms: u64,
+    ) {
+        let prio = if self.cfg.enable_agent_critical_path && candidate.req.agent.has_dag_constraints()
+        {
+            self.dag.effective_priority(&candidate.req.request_id, now_ms)
+        } else {
+            i64::from(candidate.req.agent.priority.unwrap_or(0)) * 1_000
+        };
+        let cid = candidate.seq_id;
+        candidate.promised_coalesce_tokens = shared_tokens;
+        candidate.waited_leader_seq_id = Some(leader_seq_id);
+        self.waiting_coalesced.insert(cid, candidate);
+        self.coalescing
+            .attach_follower(cid, leader_seq_id, shared_tokens, prio);
+        self.metrics
+            .coalesced_requests_total
+            .fetch_add(1, Ordering::Relaxed);
+        self.metrics
+            .potential_reusable_tokens_total
+            .fetch_add(shared_tokens as u64, Ordering::Relaxed);
+        self.metrics
+            .policy_action_coalesce_total
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     /// Promotes the highest-priority remaining follower if a leader was removed prematurely.
@@ -434,70 +651,108 @@ impl ContinuousBatchScheduler {
         self.step_counter += 1;
         let step_id = self.step_counter;
         let now_ms = self.now_ms();
+        let sys_obs = self.build_system_observation();
+        let mut deferred_ready: Vec<SequenceState> = Vec::new();
+        let mut tpot_chunk_cap_override: Option<usize> = None;
+        let mut any_starvation_promoted = false;
 
-        // 2. Sort waiting_ready by composite critical-path + deadline + explicit priority
-        // (+ coalescing fan-out boost when `promote_leader_by_fanout` is enabled).
-        if (self.cfg.enable_agent_critical_path || self.cfg.coalesce.enabled)
-            && self.waiting_ready.len() > 1
-        {
-            // Count shared-prefix fanout in waiting queue if adaptive coalescing + fanout promotion is active.
-            let fanout_enabled =
-                self.cfg.coalesce.enabled && self.cfg.coalesce.promote_leader_by_fanout;
-            let min_shared = self.cfg.coalesce.min_shared_tokens;
-            let slice = self.waiting_ready.make_contiguous();
-            let fanout_counts: Vec<i64> = if fanout_enabled && slice.len() > 1 {
-                let mut bucket_counts: FxHashMap<u64, i64> =
-                    FxHashMap::with_capacity_and_hasher(slice.len(), Default::default());
-                let mut keys: Vec<Option<u64>> = Vec::with_capacity(slice.len());
-                for s in slice.iter() {
-                    if s.req.prompt_tokens.len() >= min_shared {
-                        let mut h = FxHasher::default();
-                        s.namespace.hash(&mut h);
-                        s.req.prompt_tokens[..min_shared].hash(&mut h);
-                        let key = h.finish();
-                        *bucket_counts.entry(key).or_insert(0) += 1;
-                        keys.push(Some(key));
-                    } else {
-                        keys.push(None);
+        // 2. Policy-specific queue ordering & admission filtering over waiting_ready.
+        if !self.waiting_ready.is_empty() {
+            match self.cfg.policy {
+                SchedulingPolicy::Fifo
+                | SchedulingPolicy::ContinuumTtl
+                | SchedulingPolicy::UnconditionalCoalescing => {
+                    // Fanout promotion still helps burst coalescing leaders start first when enabled.
+                    if self.cfg.coalesce.enabled
+                        && self.cfg.coalesce.promote_leader_by_fanout
+                        && self.waiting_ready.len() > 1
+                    {
+                        self.sort_waiting_by_fanout_and_priority(now_ms);
                     }
                 }
-                keys.into_iter()
-                    .map(|k_opt| {
-                        k_opt
-                            .and_then(|k| bucket_counts.get(&k).copied())
-                            .unwrap_or(1)
-                            .saturating_sub(1)
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
+                SchedulingPolicy::LongestPrefixMatch => {
+                    if self.waiting_ready.len() > 1 {
+                        let slice = self.waiting_ready.make_contiguous();
+                        let mut indexed: Vec<(usize, i32, usize, u64)> = slice
+                            .iter()
+                            .enumerate()
+                            .map(|(i, s)| {
+                                let warm = if self.cfg.enable_radix_cache && s.computed_tokens == 0
+                                {
+                                    self.radix.peek_prefix_len(&s.namespace, &s.req.prompt_tokens)
+                                } else {
+                                    0
+                                };
+                                let bypass = if s.bypass_coalesce { 1 } else { 0 };
+                                (i, bypass, warm, s.seq_id)
+                            })
+                            .collect();
+                        indexed.sort_unstable_by(|a, b| {
+                            b.1.cmp(&a.1)
+                                .then_with(|| b.2.cmp(&a.2))
+                                .then_with(|| a.3.cmp(&b.3))
+                        });
+                        self.reorder_waiting_by_indices(indexed.iter().map(|x| x.0));
+                    }
+                }
+                SchedulingPolicy::CriticalPathOnly | SchedulingPolicy::TopasWorkflow => {
+                    if self.waiting_ready.len() > 1 {
+                        self.sort_waiting_by_fanout_and_priority(now_ms);
+                    }
+                }
+                SchedulingPolicy::AdaptiveCostAware => {
+                    let mut scored: Vec<(usize, f64, u64, bool, Option<usize>)> =
+                        Vec::with_capacity(self.waiting_ready.len());
+                    for (i, s) in self.waiting_ready.iter().enumerate() {
+                        let warm = if self.cfg.enable_radix_cache && s.computed_tokens == 0 {
+                            self.radix.peek_prefix_len(&s.namespace, &s.req.prompt_tokens)
+                        } else {
+                            0
+                        };
+                        let req_obs = self.build_request_observation(s, warm, now_ms);
+                        let ev = self
+                            .policy_engine
+                            .evaluate_admission(&req_obs, &sys_obs, &self.cost_model);
+                        if ev.starvation_promoted {
+                            any_starvation_promoted = true;
+                            self.metrics
+                                .starvation_promotions_total
+                                .fetch_add(1, Ordering::Relaxed);
+                        }
+                        let bonus = if s.bypass_coalesce { 50.0 } else { 0.0 };
+                        scored.push((
+                            i,
+                            ev.score + bonus,
+                            s.seq_id,
+                            ev.defer,
+                            ev.recommended_chunk_cap,
+                        ));
+                    }
+                    let min_rec_cap = scored
+                        .iter()
+                        .filter(|x| !x.3)
+                        .filter_map(|x| x.4)
+                        .min();
+                    tpot_chunk_cap_override = min_rec_cap;
 
-            // Compute score per element via index mapping or direct closure.
-            let mut indexed: Vec<(usize, i64, u64)> = slice
-                .iter()
-                .enumerate()
-                .map(|(i, s)| {
-                    let base = if self.cfg.enable_agent_critical_path
-                        && s.req.agent.has_dag_constraints()
-                    {
-                        self.dag.effective_priority(&s.req.request_id, now_ms)
-                    } else {
-                        i64::from(s.req.agent.priority.unwrap_or(0)) * 1_000
-                    };
-                    let fanout = fanout_counts.get(i).copied().unwrap_or(0) * 500;
-                    let bypass_boost = if s.bypass_coalesce { 2_000_000 } else { 0 };
-                    (i, base + fanout + bypass_boost, s.seq_id)
-                })
-                .collect();
-            indexed.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
-            let already_sorted = indexed.iter().enumerate().all(|(pos, &(idx, _, _))| pos == idx);
-            if !already_sorted {
-                let mut drained: Vec<Option<SequenceState>> =
-                    self.waiting_ready.drain(..).map(Some).collect();
-                for (orig_idx, _, _) in indexed {
-                    if let Some(item) = drained[orig_idx].take() {
-                        self.waiting_ready.push_back(item);
+                    // Partition deferred vs admissible, preserving score descending + seq_id ascending order.
+                    scored.sort_unstable_by(|a, b| {
+                        b.1.total_cmp(&a.1).then_with(|| a.2.cmp(&b.2))
+                    });
+                    let mut drained: Vec<Option<SequenceState>> =
+                        self.waiting_ready.drain(..).map(Some).collect();
+                    for (orig_idx, _score, _sid, should_defer, _) in scored {
+                        if let Some(mut item) = drained[orig_idx].take() {
+                            if should_defer {
+                                item.defer_count += 1;
+                                self.metrics
+                                    .policy_action_defer_total
+                                    .fetch_add(1, Ordering::Relaxed);
+                                deferred_ready.push(item);
+                            } else {
+                                self.waiting_ready.push_back(item);
+                            }
+                        }
                     }
                 }
             }
@@ -505,14 +760,10 @@ impl ContinuousBatchScheduler {
 
         let mut token_budget = self.cfg.max_prefill_tokens_per_step.max(1);
         let max_batch = self.cfg.max_batch_size.max(1);
-        let active_decodes = self
-            .running
-            .iter()
-            .filter(|s| s.computed_tokens >= s.req.prompt_tokens.len())
-            .count();
+        let active_decodes = sys_obs.running_decode_count;
         let eligible_count = (self.running.len() + self.waiting_ready.len()).max(1);
         let chunk_policy = self.cfg.effective_chunk_policy();
-        let chunk_cap = match chunk_policy {
+        let mut chunk_cap = match chunk_policy {
             ChunkedPrefillPolicy::Disabled => self.cfg.max_prefill_tokens_per_step,
             ChunkedPrefillPolicy::FixedEqualSplit => {
                 if eligible_count > 1 {
@@ -526,10 +777,8 @@ impl ContinuousBatchScheduler {
             }
             ChunkedPrefillPolicy::Adaptive => {
                 if active_decodes == 0 {
-                    // No active decodes to protect: run full budget sequentially for minimum TTFT.
                     self.cfg.max_prefill_tokens_per_step
                 } else {
-                    // Scale prefill chunk smoothly with decode load (Sarathi-style stall-free budget).
                     let min_chunk = self
                         .cfg
                         .coalesce
@@ -540,6 +789,31 @@ impl ContinuousBatchScheduler {
                 }
             }
         };
+        if self.cfg.policy == SchedulingPolicy::AdaptiveCostAware && !any_starvation_promoted {
+            let mut active_prefill_cap: Option<usize> = None;
+            if let Some(cap) = tpot_chunk_cap_override {
+                active_prefill_cap = Some(cap.max(self.policy_engine.min_chunk_tokens));
+            } else if let Some(min_slo_us) = sys_obs.min_active_tpot_slo_us {
+                if active_decodes > 0 {
+                    let cap = self.cost_model.max_prefill_tokens_for_tpot_budget(
+                        (min_slo_us as f64) * self.cfg.acaas.tpot_slo_guard_ratio,
+                        active_decodes,
+                        sys_obs.avg_active_kv_tokens,
+                        sys_obs.gpu_batch_occupancy,
+                        self.policy_engine.min_chunk_tokens,
+                    );
+                    if cap > 0 {
+                        active_prefill_cap = Some(cap);
+                    }
+                }
+            }
+            if let Some(cap) = active_prefill_cap {
+                chunk_cap = chunk_cap.min(cap);
+                // Bound total step prefill tokens across all admitted prefills so multiple
+                // concurrent prefill sequences do not stack past the active decodes' TPOT budget.
+                token_budget = token_budget.min(active_decodes.saturating_add(cap));
+            }
+        }
 
         let mut batch_seqs = Vec::with_capacity(self.running.len().min(max_batch) + 8);
         let mut scheduled_seq_ids = Vec::with_capacity(max_batch);
@@ -593,6 +867,7 @@ impl ContinuousBatchScheduler {
         }
 
         // 3b. Phase B: schedule in-flight running prefill chunks sequentially (head-first).
+        let mut step_prefill_tokens = 0usize;
         let mut r_idx = 0;
         while r_idx < self.running.len() && batch_seqs.len() < max_batch && token_budget > 0 {
             let prompt_len = self.running[r_idx].req.prompt_tokens.len();
@@ -661,6 +936,7 @@ impl ContinuousBatchScheduler {
             });
             scheduled_seq_ids.push(s.seq_id);
             token_budget -= num_new;
+            step_prefill_tokens += num_new;
             r_idx += 1;
         }
 
@@ -712,65 +988,54 @@ impl ContinuousBatchScheduler {
             }
 
             // In-flight prefix coalescing gate: if this prompt shares a long uncached prefix with an
-            // active prefilling leader in the same namespace, attach it as a follower instead of
-            // duplicating prefill compute.
+            // active prefilling leader in the same namespace, evaluate coalescing via the active policy.
             if self.cfg.coalesce.enabled
                 && self.cfg.enable_radix_cache
                 && self.supports_external_paged_kv
                 && !candidate.bypass_coalesce
                 && candidate.computed_tokens == 0
             {
-                let deadline_slack = candidate.req.agent.deadline_ms.map(|dl| {
-                    (candidate.submitted_at_ms.saturating_add(dl)) as i64 - now_ms as i64
-                });
                 let is_burst = leaders_admitted_this_step > 0 || !self.waiting_ready.is_empty();
-                match self.coalescing.evaluate_attachment(
-                    &self.cfg.coalesce,
-                    &candidate.namespace,
-                    &candidate.req.prompt_tokens,
+                if let Some((leader_seq_id, shared_tokens)) = self.try_coalesce_decision(
+                    &candidate,
                     matched_radix,
+                    &sys_obs,
                     chunk_cap.min(token_budget),
-                    deadline_slack,
                     is_burst,
+                    now_ms,
                 ) {
-                    CoalesceDecision::Coalesce {
-                        leader_seq_id,
-                        shared_tokens,
-                    } => {
-                        if let Some(pm) = pending_pm.take() {
-                            for b in pm.block_ids {
-                                let _ = self.pool.dec_ref(b);
-                            }
+                    if let Some(pm) = pending_pm.take() {
+                        for b in pm.block_ids {
+                            let _ = self.pool.dec_ref(b);
                         }
-                        let prio = if self.cfg.enable_agent_critical_path
-                            && candidate.req.agent.has_dag_constraints()
-                        {
-                            self.dag.effective_priority(&candidate.req.request_id, now_ms)
-                        } else {
-                            i64::from(candidate.req.agent.priority.unwrap_or(0)) * 1_000
-                        };
-                        let cid = candidate.seq_id;
-                        candidate.promised_coalesce_tokens = shared_tokens;
-                        candidate.waited_leader_seq_id = Some(leader_seq_id);
-                        self.waiting_coalesced.insert(cid, candidate);
-                        self.coalescing
-                            .attach_follower(cid, leader_seq_id, shared_tokens, prio);
-                        self.metrics
-                            .coalesced_requests_total
-                            .fetch_add(1, Ordering::Relaxed);
-                        self.metrics
-                            .potential_reusable_tokens_total
-                            .fetch_add(shared_tokens as u64, Ordering::Relaxed);
-                        continue;
                     }
-                    CoalesceDecision::RunIndependent {
-                        bypassed_due_to_deadline,
-                    } => {
-                        if bypassed_due_to_deadline {
-                            self.metrics
-                                .coalesce_bypassed_deadline_total
-                                .fetch_add(1, Ordering::Relaxed);
-                        }
+                    self.attach_coalesced_follower(candidate, leader_seq_id, shared_tokens, now_ms);
+                    continue;
+                }
+            }
+
+            // Record action telemetry for non-coalesced admission under AdaptiveCostAware.
+            if self.cfg.policy == SchedulingPolicy::AdaptiveCostAware && candidate.promised_coalesce_tokens == 0
+            {
+                let req_obs = self.build_request_observation(&candidate, matched_radix, now_ms);
+                let ev = self
+                    .policy_engine
+                    .evaluate_admission(&req_obs, &sys_obs, &self.cost_model);
+                match ev.action {
+                    SchedulingAction::CriticalPathPrioritize { .. } => {
+                        self.metrics
+                            .policy_action_critical_path_total
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
+                    SchedulingAction::CacheAwareBatch { .. } => {
+                        self.metrics
+                            .policy_action_cache_batch_total
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
+                    _ => {
+                        self.metrics
+                            .policy_action_independent_total
+                            .fetch_add(1, Ordering::Relaxed);
                     }
                 }
             }
@@ -935,6 +1200,7 @@ impl ContinuousBatchScheduler {
             });
             scheduled_seq_ids.push(candidate.seq_id);
             token_budget -= num_new;
+            step_prefill_tokens += num_new;
             self.running.push(candidate);
         }
 
@@ -947,62 +1213,58 @@ impl ContinuousBatchScheduler {
             && !self.waiting_ready.is_empty()
             && !self.coalescing.is_empty()
         {
-            let mut remaining_ready = std::collections::VecDeque::with_capacity(self.waiting_ready.len());
+            let mut remaining_ready =
+                std::collections::VecDeque::with_capacity(self.waiting_ready.len());
             while let Some(mut candidate) = self.waiting_ready.pop_front() {
                 if !candidate.bypass_coalesce && candidate.computed_tokens == 0 {
-                    let deadline_slack = candidate.req.agent.deadline_ms.map(|dl| {
-                        (candidate.submitted_at_ms.saturating_add(dl)) as i64 - now_ms as i64
-                    });
-                    match self.coalescing.evaluate_attachment(
-                        &self.cfg.coalesce,
-                        &candidate.namespace,
-                        &candidate.req.prompt_tokens,
+                    if let Some((leader_seq_id, shared_tokens)) = self.try_coalesce_decision(
+                        &candidate,
                         0,
+                        &sys_obs,
                         chunk_cap,
-                        deadline_slack,
                         true,
+                        now_ms,
                     ) {
-                        CoalesceDecision::Coalesce {
+                        self.attach_coalesced_follower(
+                            candidate,
                             leader_seq_id,
                             shared_tokens,
-                        } => {
-                            let prio = if self.cfg.enable_agent_critical_path
-                                && candidate.req.agent.has_dag_constraints()
-                            {
-                                self.dag.effective_priority(&candidate.req.request_id, now_ms)
-                            } else {
-                                i64::from(candidate.req.agent.priority.unwrap_or(0)) * 1_000
-                            };
-                            let cid = candidate.seq_id;
-                            candidate.promised_coalesce_tokens = shared_tokens;
-                            candidate.waited_leader_seq_id = Some(leader_seq_id);
-                            self.waiting_coalesced.insert(cid, candidate);
-                            self.coalescing
-                                .attach_follower(cid, leader_seq_id, shared_tokens, prio);
-                            self.metrics
-                                .coalesced_requests_total
-                                .fetch_add(1, Ordering::Relaxed);
-                            self.metrics
-                                .potential_reusable_tokens_total
-                                .fetch_add(shared_tokens as u64, Ordering::Relaxed);
-                            continue;
-                        }
-                        CoalesceDecision::RunIndependent {
-                            bypassed_due_to_deadline: true,
-                        } => {
+                            now_ms,
+                        );
+                        continue;
+                    } else if self.cfg.policy != SchedulingPolicy::AdaptiveCostAware {
+                        // Preserve deadline bypass flag if UnconditionalCoalescing skipped due to tight slack.
+                        let deadline_slack = candidate.req.agent.deadline_ms.map(|dl| {
+                            (candidate.submitted_at_ms.saturating_add(dl)) as i64 - now_ms as i64
+                        });
+                        if matches!(
+                            self.coalescing.evaluate_attachment(
+                                &self.cfg.coalesce,
+                                &candidate.namespace,
+                                &candidate.req.prompt_tokens,
+                                0,
+                                chunk_cap,
+                                deadline_slack,
+                                true,
+                            ),
+                            CoalesceDecision::RunIndependent {
+                                bypassed_due_to_deadline: true
+                            }
+                        ) {
                             candidate.bypass_coalesce = true;
-                            self.metrics
-                                .coalesce_bypassed_deadline_total
-                                .fetch_add(1, Ordering::Relaxed);
                         }
-                        CoalesceDecision::RunIndependent {
-                            bypassed_due_to_deadline: false,
-                        } => {}
                     }
                 }
                 remaining_ready.push_back(candidate);
             }
             self.waiting_ready = remaining_ready;
+        }
+
+        // Re-enqueue any deferred requests into `waiting_ready` for upcoming scheduling steps.
+        if !deferred_ready.is_empty() {
+            for item in deferred_ready {
+                self.waiting_ready.push_back(item);
+            }
         }
 
         if batch_seqs.is_empty() {
@@ -1028,7 +1290,153 @@ impl ContinuousBatchScheduler {
             scheduled_seq_ids,
             prepare_us,
             supports_external_paged_kv: self.supports_external_paged_kv,
+            decode_batch_count: active_decodes,
+            prefill_tokens_count: step_prefill_tokens,
+            avg_active_kv_tokens: sys_obs.avg_active_kv_tokens,
+            batch_occupancy: sys_obs.gpu_batch_occupancy,
         })
+    }
+
+    fn sort_waiting_by_fanout_and_priority(&mut self, now_ms: u64) {
+        let fanout_enabled =
+            self.cfg.coalesce.enabled && self.cfg.coalesce.promote_leader_by_fanout;
+        let min_shared = self.cfg.coalesce.min_shared_tokens;
+        let slice = self.waiting_ready.make_contiguous();
+        let fanout_counts: Vec<i64> = if fanout_enabled && slice.len() > 1 {
+            let mut bucket_counts: FxHashMap<u64, i64> =
+                FxHashMap::with_capacity_and_hasher(slice.len(), Default::default());
+            let mut keys: Vec<Option<u64>> = Vec::with_capacity(slice.len());
+            for s in slice.iter() {
+                if s.req.prompt_tokens.len() >= min_shared {
+                    let mut h = FxHasher::default();
+                    s.namespace.hash(&mut h);
+                    s.req.prompt_tokens[..min_shared].hash(&mut h);
+                    let key = h.finish();
+                    *bucket_counts.entry(key).or_insert(0) += 1;
+                    keys.push(Some(key));
+                } else {
+                    keys.push(None);
+                }
+            }
+            keys.into_iter()
+                .map(|k_opt| {
+                    k_opt
+                        .and_then(|k| bucket_counts.get(&k).copied())
+                        .unwrap_or(1)
+                        .saturating_sub(1)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let mut indexed: Vec<(usize, i64, u64)> = slice
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let base = if self.cfg.enable_agent_critical_path
+                    && s.req.agent.has_dag_constraints()
+                {
+                    self.dag.effective_priority(&s.req.request_id, now_ms)
+                } else {
+                    i64::from(s.req.agent.priority.unwrap_or(0)) * 1_000
+                };
+                let fanout = fanout_counts.get(i).copied().unwrap_or(0) * 500;
+                let bypass_boost = if s.bypass_coalesce { 2_000_000 } else { 0 };
+                (i, base + fanout + bypass_boost, s.seq_id)
+            })
+            .collect();
+        indexed.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.cmp(&b.2)));
+        self.reorder_waiting_by_indices(indexed.into_iter().map(|x| x.0));
+    }
+
+    fn reorder_waiting_by_indices<I: Iterator<Item = usize>>(&mut self, order: I) {
+        let indices: Vec<usize> = order.collect();
+        let already_sorted = indices.iter().enumerate().all(|(pos, &idx)| pos == idx);
+        if already_sorted {
+            return;
+        }
+        let mut drained: Vec<Option<SequenceState>> =
+            self.waiting_ready.drain(..).map(Some).collect();
+        for orig_idx in indices {
+            if let Some(item) = drained[orig_idx].take() {
+                self.waiting_ready.push_back(item);
+            }
+        }
+    }
+
+    fn try_coalesce_decision(
+        &self,
+        candidate: &SequenceState,
+        matched_radix: usize,
+        sys_obs: &SystemObservation,
+        chunk_cap: usize,
+        is_burst: bool,
+        now_ms: u64,
+    ) -> Option<(u64, usize)> {
+        match self.cfg.policy {
+            SchedulingPolicy::Fifo
+            | SchedulingPolicy::LongestPrefixMatch
+            | SchedulingPolicy::CriticalPathOnly
+            | SchedulingPolicy::ContinuumTtl
+            | SchedulingPolicy::TopasWorkflow => None,
+            SchedulingPolicy::UnconditionalCoalescing => {
+                let deadline_slack = candidate.req.agent.deadline_ms.map(|dl| {
+                    (candidate.submitted_at_ms.saturating_add(dl)) as i64 - now_ms as i64
+                });
+                match self.coalescing.evaluate_attachment(
+                    &self.cfg.coalesce,
+                    &candidate.namespace,
+                    &candidate.req.prompt_tokens,
+                    matched_radix,
+                    chunk_cap,
+                    deadline_slack,
+                    is_burst,
+                ) {
+                    CoalesceDecision::Coalesce {
+                        leader_seq_id,
+                        shared_tokens,
+                    } => Some((leader_seq_id, shared_tokens)),
+                    CoalesceDecision::RunIndependent {
+                        bypassed_due_to_deadline,
+                    } => {
+                        if bypassed_due_to_deadline {
+                            self.metrics
+                                .coalesce_bypassed_deadline_total
+                                .fetch_add(1, Ordering::Relaxed);
+                        }
+                        None
+                    }
+                }
+            }
+            SchedulingPolicy::AdaptiveCostAware => {
+                let leader = self.coalescing.find_best_leader(
+                    self.cfg.coalesce.min_shared_tokens,
+                    &candidate.namespace,
+                    &candidate.req.prompt_tokens,
+                    matched_radix,
+                )?;
+                let req_obs = self.build_request_observation(candidate, matched_radix, now_ms);
+                let ev = self.policy_engine.evaluate_coalesce(
+                    &req_obs,
+                    &leader,
+                    sys_obs,
+                    &self.cost_model,
+                );
+                if ev.should_coalesce {
+                    Some((leader.seq_id, leader.shared_tokens))
+                } else {
+                    if let Some(ttft_slo_ms) = req_obs.ttft_slo_ms {
+                        if req_obs.request_age_ms < ttft_slo_ms {
+                            self.metrics
+                                .coalesce_bypassed_deadline_total
+                                .fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    None
+                }
+            }
+        }
     }
 
     fn cleanup_waiter_prefix(&mut self, candidate: &mut SequenceState) {
@@ -1044,12 +1452,38 @@ impl ContinuousBatchScheduler {
     /// and unblocks dependent DAG children. Returns `Vec<u64>` of finished sequence IDs.
     pub fn commit_step(&mut self, prepared: &PreparedStep, output: StepOutput) -> Vec<u64> {
         let commit_start = Instant::now();
+        let now_sys = commit_start;
+        let use_virtual = matches!(self.clock, SchedulerClock::Virtual(_));
+        let now_logical_us = self.now_us();
+        let now_logical_ms = now_logical_us / 1000;
+
         self.metrics
             .kernel_launch_us
             .record_us(output.kernel_launch_us);
         self.metrics
             .gpu_active_us_total
             .fetch_add(output.step_exec_us, Ordering::Relaxed);
+
+        self.cost_model.observe_step(
+            prepared.prefill_tokens_count,
+            prepared.decode_batch_count,
+            prepared.avg_active_kv_tokens,
+            prepared.batch_occupancy,
+            output.step_exec_us,
+        );
+        if output.step_exec_us > 50 {
+            self.avg_step_ms_ewma = (0.85 * self.avg_step_ms_ewma
+                + 0.15 * (output.step_exec_us as f64 / 1000.0))
+                .clamp(1.0, 5000.0);
+        }
+
+        let retention_sys_obs =
+            if self.cfg.enable_radix_cache && self.cfg.enable_predictive_retention {
+                Some(self.build_system_observation())
+            } else {
+                None
+            };
+        let default_slo = self.metrics.goodput.config();
 
         self.scratch_output_map.clear();
         for s_out in output.seq_outputs {
@@ -1087,15 +1521,11 @@ impl ContinuousBatchScheduler {
                     .pending_checkpoint_tokens(seq_id, next_computed);
                 let mut cp_handle_opt = None;
                 if pending_cp > 0 && self.cfg.enable_radix_cache {
-                    let bonus = if self.cfg.enable_predictive_retention
-                        && self.running[idx].req.agent.has_dag_constraints()
-                    {
-                        self.dag
-                            .predictive_retention_bonus(&self.running[idx].req.request_id)
-                            .max(5_000)
-                    } else {
-                        5_000
-                    };
+                    let base_bonus = retention_sys_obs
+                        .as_ref()
+                        .map(|sys| self.compute_retention_bonus_for(&self.running[idx], sys))
+                        .unwrap_or(0);
+                    let bonus = base_bonus.max(5_000);
                     let cp_aligned =
                         (pending_cp / self.cfg.block_size_tokens) * self.cfg.block_size_tokens;
                     let cp_blocks_len = cp_aligned / self.cfg.block_size_tokens;
@@ -1135,20 +1565,35 @@ impl ContinuousBatchScheduler {
                 .copied()
                 .flatten();
             if let Some(tok) = sampled {
-                let now = Instant::now();
                 let s = &mut self.running[idx];
-                let is_first = s.first_token_at.is_none();
-                let elapsed_us = now.duration_since(s.submitted_at).as_micros() as u64;
+                let is_first = if use_virtual {
+                    s.first_token_logical_us.is_none()
+                } else {
+                    s.first_token_at.is_none()
+                };
+                let elapsed_us = if use_virtual {
+                    now_logical_us.saturating_sub(s.submitted_logical_us)
+                } else {
+                    now_sys.duration_since(s.submitted_at).as_micros() as u64
+                };
                 if is_first {
-                    s.first_token_at = Some(now);
+                    s.first_token_at = Some(now_sys);
+                    s.first_token_logical_us = Some(now_logical_us);
                     self.metrics.ttft_us.record_us(elapsed_us);
                     self.metrics.ttfb_us.record_us(elapsed_us);
+                } else if use_virtual {
+                    if let Some(prev_us) = s.last_token_logical_us {
+                        self.metrics
+                            .itl_us
+                            .record_us(now_logical_us.saturating_sub(prev_us));
+                    }
                 } else if let Some(prev) = s.last_token_at {
                     self.metrics
                         .itl_us
-                        .record_us(now.duration_since(prev).as_micros() as u64);
+                        .record_us(now_sys.duration_since(prev).as_micros() as u64);
                 }
-                s.last_token_at = Some(now);
+                s.last_token_at = Some(now_sys);
+                s.last_token_logical_us = Some(now_logical_us);
                 s.generated_tokens += 1;
                 s.all_tokens.push(tok);
                 self.metrics
@@ -1165,10 +1610,15 @@ impl ContinuousBatchScheduler {
                 let hit_max = s.generated_tokens >= s.req.sampling.max_tokens;
                 if hit_eos || hit_max {
                     let finish_reason = if hit_eos { "stop" } else { "length" };
-                    let ttft_us = s
-                        .first_token_at
-                        .map(|t| t.duration_since(s.submitted_at).as_micros() as u64)
-                        .unwrap_or(elapsed_us);
+                    let ttft_us = if use_virtual {
+                        s.first_token_logical_us
+                            .map(|t| t.saturating_sub(s.submitted_logical_us))
+                            .unwrap_or(elapsed_us)
+                    } else {
+                        s.first_token_at
+                            .map(|t| t.duration_since(s.submitted_at).as_micros() as u64)
+                            .unwrap_or(elapsed_us)
+                    };
                     let decode_span_us = elapsed_us.saturating_sub(ttft_us);
                     let tpot_us = if s.generated_tokens > 1 {
                         decode_span_us / (s.generated_tokens as u64 - 1)
@@ -1178,6 +1628,28 @@ impl ContinuousBatchScheduler {
                     self.metrics.tpot_us.record_us(tpot_us);
                     self.metrics.e2e_us.record_us(elapsed_us);
                     self.metrics.goodput.record(ttft_us, tpot_us);
+
+                    let req_max_ttft_us = s
+                        .req
+                        .agent
+                        .ttft_slo_ms
+                        .map(|ms| ms.saturating_mul(1000))
+                        .unwrap_or(default_slo.max_ttft_us);
+                    let req_max_tpot_us = s
+                        .req
+                        .agent
+                        .tpot_slo_ms
+                        .map(|ms| ms.saturating_mul(1000))
+                        .unwrap_or(default_slo.max_tpot_us);
+                    if ttft_us <= req_max_ttft_us && tpot_us <= req_max_tpot_us {
+                        self.metrics
+                            .request_slo_met_total
+                            .fetch_add(1, Ordering::Relaxed);
+                    } else {
+                        self.metrics
+                            .request_slo_violated_total
+                            .fetch_add(1, Ordering::Relaxed);
+                    }
 
                     let stats = RequestCompletionStats {
                         prompt_tokens: s.req.prompt_tokens.len(),
@@ -1191,15 +1663,18 @@ impl ContinuousBatchScheduler {
                     let finished = self.running.remove(idx);
                     let fin_sid = finished.seq_id;
                     let tx_fin = finished.tx.clone();
+                    if let Some(ref sid) = finished.req.agent.session_id {
+                        if self.session_last_completed_ms.len() >= 2048 {
+                            self.session_last_completed_ms.clear();
+                        }
+                        self.session_last_completed_ms
+                            .insert(sid.clone(), now_logical_ms);
+                    }
                     if self.cfg.enable_radix_cache && finished.needs_radix_insert {
-                        let bonus = if self.cfg.enable_predictive_retention
-                            && finished.req.agent.has_dag_constraints()
-                        {
-                            self.dag
-                                .predictive_retention_bonus(&finished.req.request_id)
-                        } else {
-                            0
-                        };
+                        let bonus = retention_sys_obs
+                            .as_ref()
+                            .map(|sys| self.compute_retention_bonus_for(&finished, sys))
+                            .unwrap_or(0);
                         let _ = self.radix.insert_prefix(
                             &finished.namespace,
                             &finished.all_tokens,
@@ -1225,14 +1700,10 @@ impl ContinuousBatchScheduler {
                 && is_final_prefill
                 && self.running[idx].needs_radix_insert
             {
-                let bonus = if self.cfg.enable_predictive_retention
-                    && self.running[idx].req.agent.has_dag_constraints()
-                {
-                    self.dag
-                        .predictive_retention_bonus(&self.running[idx].req.request_id)
-                } else {
-                    0
-                };
+                let bonus = retention_sys_obs
+                    .as_ref()
+                    .map(|sys| self.compute_retention_bonus_for(&self.running[idx], sys))
+                    .unwrap_or(0);
                 if let Ok(Some(h)) = self.radix.insert_prefix(
                     &self.running[idx].namespace,
                     &self.running[idx].req.prompt_tokens,
@@ -1985,5 +2456,310 @@ mod coalescing_tests {
         assert_eq!(snap.requests_completed, 12);
         let _ = sched.radix.evict_blocks(total_blocks, &mut sched.pool);
         assert_eq!(sched.pool.free_blocks(), total_blocks);
+    }
+
+    #[test]
+    fn acaas_exercises_all_six_scheduling_actions() {
+        let clock = Arc::new(AtomicU64::new(0));
+        let mut cfg = SchedulerConfig::default().with_policy(SchedulingPolicy::AdaptiveCostAware);
+        cfg.block_size_tokens = 16;
+        cfg.max_prefill_tokens_per_step = 2048;
+        let pool = BlockPool::new(BlockConfig::qwen3_8b(2048, 16), 0.92);
+        let metrics = Arc::new(MetricsRegistry::default());
+        let mut sched = ContinuousBatchScheduler::new_with_clock(
+            cfg,
+            pool,
+            metrics.clone(),
+            true,
+            SchedulerClock::Virtual(clock.clone()),
+        );
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_8B,
+            GpuProfile::A40_48GB_CALIBRATED,
+            SimulationTimingMode::VirtualCalibrated,
+            2048,
+            16,
+            true,
+        );
+
+        let drive = |sched: &mut ContinuousBatchScheduler, clock: &Arc<AtomicU64>, steps: usize| {
+            for _ in 0..steps {
+                let Some(prep) = sched.prepare_step() else {
+                    break;
+                };
+                let out = exec.execute_step(&prep.batch).unwrap();
+                clock.fetch_add(out.step_exec_us, Ordering::Release);
+                sched.commit_step(&prep, out);
+            }
+        };
+
+        // 1) Root planner with DAG dependent -> CriticalPathPrioritize + PredictiveKvRetain.
+        let shared_ctx: Vec<u32> = (500..1012).collect();
+        let (planner, _r_p) = make_sub(
+            "dag-planner",
+            shared_ctx.clone(),
+            AgentMetadata {
+                session_id: Some("s-dag".to_string()),
+                expected_tool_pause_ms: Some(400),
+                expected_followup: true,
+                ..Default::default()
+            },
+        );
+        let (worker, _r_w) = make_sub(
+            "dag-worker",
+            [shared_ctx.clone(), vec![77; 128]].concat(),
+            AgentMetadata {
+                session_id: Some("s-dag".to_string()),
+                dependency_ids: vec!["dag-planner".to_string()],
+                ..Default::default()
+            },
+        );
+        sched.admit(planner);
+        sched.admit(worker);
+        drive(&mut sched, &clock, 20);
+
+        // 2) Followup reusing warm RadixCache -> CacheAwareBatch.
+        let (warmup_follow, _r_f) = make_sub(
+            "warm-followup",
+            [shared_ctx.clone(), vec![88; 32]].concat(),
+            AgentMetadata {
+                tpot_slo_ms: Some(40),
+                ..Default::default()
+            },
+        );
+        sched.admit(warmup_follow);
+        drive(&mut sched, &clock, 2);
+
+        // 3) Large cold prefill arriving while tight-TPOT decode is running -> DeferAdmission.
+        let (cold_bg, _r_bg) = make_sub(
+            "cold-bg",
+            (50_000..51_024).collect(),
+            AgentMetadata::default(),
+        );
+        sched.admit(cold_bg);
+        drive(&mut sched, &clock, 20);
+
+        // 4) Co-arriving burst with fresh uncached prefix -> RunIndependent (leader) + CoalesceInFlight (followers).
+        let burst_prefix: Vec<u32> = (20_000..20_512).collect();
+        for i in 0..4 {
+            let mut toks = burst_prefix.clone();
+            toks.extend((30_000 + i * 32)..(30_000 + i * 32 + 32));
+            let (sub, _rx) = make_sub(&format!("burst-{i}"), toks, AgentMetadata::default());
+            sched.admit(sub);
+        }
+        drive(&mut sched, &clock, 40);
+
+        let snap = metrics.snapshot();
+        assert!(snap.policy_action_independent_total > 0, "expected independent > 0");
+        assert!(snap.policy_action_coalesce_total > 0, "expected coalesce > 0");
+        assert!(snap.policy_action_cache_batch_total > 0, "expected cache_batch > 0");
+        assert!(snap.policy_action_critical_path_total > 0, "expected critical_path > 0");
+        assert!(snap.policy_action_defer_total > 0, "expected defer > 0");
+        assert!(
+            snap.policy_action_predictive_retain_total > 0,
+            "expected predictive_retain > 0"
+        );
+    }
+
+    #[test]
+    fn acaas_starvation_prevention_under_continuous_high_prio_burst() {
+        let clock = Arc::new(AtomicU64::new(0));
+        let mut cfg = SchedulerConfig::default().with_policy(SchedulingPolicy::AdaptiveCostAware);
+        cfg.block_size_tokens = 16;
+        cfg.max_prefill_tokens_per_step = 512;
+        cfg.max_batch_size = 4;
+        cfg.acaas.max_wait_before_promote_ms = 500;
+        let pool = BlockPool::new(BlockConfig::qwen3_8b(2048, 16), 0.92);
+        let metrics = Arc::new(MetricsRegistry::default());
+        let mut sched = ContinuousBatchScheduler::new_with_clock(
+            cfg,
+            pool,
+            metrics.clone(),
+            true,
+            SchedulerClock::Virtual(clock.clone()),
+        );
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_8B,
+            GpuProfile::A40_48GB_CALIBRATED,
+            SimulationTimingMode::VirtualCalibrated,
+            2048,
+            16,
+            true,
+        );
+
+        let (victim, mut rx_victim) = make_sub(
+            "low-prio-victim",
+            (1000..1256).collect(),
+            AgentMetadata {
+                priority: Some(-10),
+                ..Default::default()
+            },
+        );
+        sched.admit(victim);
+
+        // Flood with 2 high-priority requests per step so queue stays busy past `max_wait_before_promote_ms`
+        // until hard starvation promotion fires and admits `victim`.
+        let mut flood_id = 0usize;
+        let mut victim_done = false;
+        for _ in 0..80 {
+            if flood_id < 60 {
+                for _ in 0..2 {
+                    let (mut hi, _rx) = make_sub(
+                        &format!("hi-{flood_id}"),
+                        (10_000 + flood_id as u32 * 512..10_000 + flood_id as u32 * 512 + 256)
+                            .collect(),
+                        AgentMetadata {
+                            priority: Some(10),
+                            ..Default::default()
+                        },
+                    );
+                    hi.req.sampling.max_tokens = 8;
+                    sched.admit(hi);
+                    flood_id += 1;
+                }
+            }
+            let Some(prep) = sched.prepare_step() else {
+                break;
+            };
+            let out = exec.execute_step(&prep.batch).unwrap();
+            clock.fetch_add(out.step_exec_us, Ordering::Release);
+            sched.commit_step(&prep, out);
+            while let Ok(ev) = rx_victim.try_recv() {
+                if matches!(ev, TokenEvent::Finished { .. }) {
+                    victim_done = true;
+                }
+            }
+            if victim_done {
+                break;
+            }
+        }
+        assert!(victim_done, "low-priority request starved under high-priority flood");
+        assert!(metrics.snapshot().starvation_promotions_total >= 1);
+    }
+
+    #[test]
+    fn acaas_graceful_metadata_free_openai_fallback() {
+        let clock = Arc::new(AtomicU64::new(0));
+        let cfg = SchedulerConfig::default().with_policy(SchedulingPolicy::AdaptiveCostAware);
+        let pool = BlockPool::new(BlockConfig::qwen3_8b(1024, 16), 0.92);
+        let metrics = Arc::new(MetricsRegistry::default());
+        let mut sched = ContinuousBatchScheduler::new_with_clock(
+            cfg,
+            pool,
+            metrics.clone(),
+            true,
+            SchedulerClock::Virtual(clock.clone()),
+        );
+        let exec = SimulatedGpuExecutor::new(
+            ModelPreset::Qwen3_8B,
+            GpuProfile::A40_48GB_CALIBRATED,
+            SimulationTimingMode::VirtualCalibrated,
+            1024,
+            16,
+            true,
+        );
+
+        let mut rxs = Vec::new();
+        for i in 0..6 {
+            let (sub, rx) = make_sub(
+                &format!("plain-{i}"),
+                (i as u32 * 300 + 10..i as u32 * 300 + 170).collect(),
+                AgentMetadata::default(),
+            );
+            sched.admit(sub);
+            rxs.push(rx);
+        }
+        while let Some(prep) = sched.prepare_step() {
+            let out = exec.execute_step(&prep.batch).unwrap();
+            clock.fetch_add(out.step_exec_us, Ordering::Release);
+            sched.commit_step(&prep, out);
+        }
+        let snap = metrics.snapshot();
+        assert_eq!(snap.requests_completed, 6);
+        assert_eq!(snap.policy_action_critical_path_total, 0);
+        assert_eq!(snap.policy_action_predictive_retain_total, 0);
+        assert_eq!(snap.request_slo_met_total + snap.request_slo_violated_total, 6);
+    }
+
+    #[test]
+    fn acaas_tpot_slo_protects_active_decodes_over_fifo() {
+        fn run_mixed(policy: SchedulingPolicy) -> (u64, u64) {
+            let clock = Arc::new(AtomicU64::new(0));
+            let mut cfg = SchedulerConfig::default().with_policy(policy);
+            cfg.block_size_tokens = 16;
+            cfg.max_prefill_tokens_per_step = 2048;
+            let pool = BlockPool::new(BlockConfig::qwen3_8b(4096, 16), 0.92);
+            let metrics = Arc::new(MetricsRegistry::default());
+            let mut sched = ContinuousBatchScheduler::new_with_clock(
+                cfg,
+                pool,
+                metrics.clone(),
+                true,
+                SchedulerClock::Virtual(clock.clone()),
+            );
+            let exec = SimulatedGpuExecutor::new(
+                ModelPreset::Qwen3_8B,
+                GpuProfile::A40_48GB_CALIBRATED,
+                SimulationTimingMode::VirtualCalibrated,
+                4096,
+                16,
+                true,
+            );
+
+            // Admit 8 active interactive decodes needing TPOT <= 55ms across 16 decode steps.
+            let mut inter_rxs = Vec::new();
+            for i in 0..8 {
+                let (mut sub, rx) = make_sub(
+                    &format!("inter-{i}"),
+                    (100 + i as u32 * 300..228 + i as u32 * 300).collect(),
+                    AgentMetadata {
+                        tpot_slo_ms: Some(55),
+                        ttft_slo_ms: Some(500),
+                        ..Default::default()
+                    },
+                );
+                sub.req.sampling.max_tokens = 16;
+                sched.admit(sub);
+                inter_rxs.push(rx);
+            }
+            // Advance until all 8 interactive requests finish prefill and enter decode.
+            for _ in 0..4 {
+                let prep = sched.prepare_step().unwrap();
+                let out = exec.execute_step(&prep.batch).unwrap();
+                clock.fetch_add(out.step_exec_us, Ordering::Release);
+                sched.commit_step(&prep, out);
+            }
+            // Now flood 4 large 1536-token cold background jobs.
+            for b in 0..4 {
+                let (sub, _rx) = make_sub(
+                    &format!("bg-{b}"),
+                    ((50_000 + b * 2000) as u32..(50_000 + b * 2000 + 1536) as u32).collect(),
+                    AgentMetadata::default(),
+                );
+                sched.admit(sub);
+            }
+            while let Some(prep) = sched.prepare_step() {
+                let out = exec.execute_step(&prep.batch).unwrap();
+                clock.fetch_add(out.step_exec_us, Ordering::Release);
+                sched.commit_step(&prep, out);
+            }
+            let mut max_inter_tpot_us = 0u64;
+            for mut rx in inter_rxs {
+                while let Ok(ev) = rx.try_recv() {
+                    if let TokenEvent::Finished { stats, .. } = ev {
+                        max_inter_tpot_us = max_inter_tpot_us.max(stats.tpot_us);
+                    }
+                }
+            }
+            (max_inter_tpot_us, metrics.snapshot().request_slo_met_total)
+        }
+
+        let (fifo_inter_tpot, _) = run_mixed(SchedulingPolicy::Fifo);
+        let (acaas_inter_tpot, acaas_slo_met) = run_mixed(SchedulingPolicy::AdaptiveCostAware);
+        assert!(
+            acaas_inter_tpot < fifo_inter_tpot,
+            "expected ACAAS interactive TPOT ({acaas_inter_tpot}us) < FIFO ({fifo_inter_tpot}us)"
+        );
+        assert!(acaas_slo_met >= 8, "expected interactive SLOs met, got {acaas_slo_met}");
     }
 }

@@ -57,4 +57,9 @@ impl GoodputTracker {
             self.total_completed.load(Ordering::Relaxed),
         )
     }
+
+    #[inline]
+    pub fn config(&self) -> SloConfig {
+        self.config
+    }
 }
