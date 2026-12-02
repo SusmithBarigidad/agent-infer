@@ -1,8 +1,8 @@
 # EXP-19: KV-Pressure-Aware TPOT-Cap Relaxation & Multi-Model Validation (`Qwen3-8B` + `Qwen3-4B`)
 
 > **Hardware & Spend Disclosure**: Executed on physical **NVIDIA A40 48 GB** (`EU-SE-1`, CUDA `12.8`, RunPod Pod `3kw15x894e12gk`, `$0.59/hr`). Pod **terminated cleanly (`status 204`)** immediately after copying artifacts (`pods=[]`, `networkVolumes=[]`, `globalVolumes=[]`). RunPod prepaid balance moved from `$2.3068` to **`$1.7907`** (**`$0.5161` total spend**, under the `$0.65` cap).  
-> **Code Changes Evaluated**: `ACAAS v3` smooth KV-pressure TPOT-cap relaxation (`relax_tpot_cap_for_kv_pressure` in [policy.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-scheduler/src/policy.rs), [acaas_core.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/acaas_core.py), and [acaas_scheduler.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/acaas_scheduler.py)) + `multimodel_eval` (`λ = 2.0, 3.5, 5.5`).  
-> **Analysis & Pareto Exports**: [analyze_exp19.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp19.py) · [results/runpod_a40_exp19/pareto/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp19/pareto/)
+> **Code Changes Evaluated**: `ACAAS v3` smooth KV-pressure TPOT-cap relaxation (`relax_tpot_cap_for_kv_pressure` in [policy.rs](../crates/inference-scheduler/src/policy.rs), [acaas_core.py](../integrations/vllm_acaas/acaas_core.py), and [acaas_scheduler.py](../integrations/vllm_acaas/acaas_scheduler.py)) + `multimodel_eval` (`λ = 2.0, 3.5, 5.5`).  
+> **Analysis & Pareto Exports**: [analyze_exp19.py](../scripts/analyze_exp19.py) · [results/runpod_a40_exp19/pareto/](../results/runpod_a40_exp19/pareto/)
 
 ---
 

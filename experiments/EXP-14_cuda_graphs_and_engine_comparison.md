@@ -2,8 +2,8 @@
 
 > **Status**: Verified on physical **NVIDIA A40 48 GB** (`46,068 MiB` VRAM, CC `8.6`, CUDA `12.8`, RunPod Pod `gc8ljqgh62r0ow`, `$0.59/hr`, **terminated cleanly with zero active billable resources**; final account balance `$6.9250`).  
 > **Code Commits**: `e7bc117`, `6277e9e`, `27f33a4`, `af909fd`.  
-> **Analysis Script**: [analyze_exp13_exp14.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp13_exp14.py)  
-> **Raw Artifacts**: [results/runpod_a40_exp14/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp14/) vs [results/runpod_a40/results/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40/results/) (`vLLM 0.34.0`, `SGLang 0.5.9`)
+> **Analysis Script**: [analyze_exp13_exp14.py](../scripts/analyze_exp13_exp14.py)  
+> **Raw Artifacts**: [results/runpod_a40_exp14/](../results/runpod_a40_exp14/) vs [results/runpod_a40/results/](../results/runpod_a40/results/) (`vLLM 0.34.0`, `SGLang 0.5.9`)
 
 ---
 
@@ -16,17 +16,17 @@ Evaluate **Stage 4** (full Phase 3 stack: Stage 1 + Stage 3 batched CUDA kernels
 ## 2. CUDA Graph Decode Architecture & FlashInfer AOT Probe
 
 ### 2.1 Bucketed CUDA Graph Capture & Replay
-Implemented in [paged_candle_qwen3.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/src/paged_candle_qwen3.rs) (`try_run_decode_cuda_graph`, `forward_decode_graph_body`) backed by [cuda_graph_ffi.cu](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/kernels/cuda_graph_ffi.cu):
+Implemented in [paged_candle_qwen3.rs](../crates/inference-executor/src/paged_candle_qwen3.rs) (`try_run_decode_cuda_graph`, `forward_decode_graph_body`) backed by [cuda_graph_ffi.cu](../crates/inference-executor/kernels/cuda_graph_ffi.cu):
 - Triggers cleanly on pure-decode batches (`all(|s| s.token_ids.len() == 1)` and context `<= GRAPH_MAX_BLOCKS_PER_SEQ * block_size`), padding to bucket sizes `[1, 2, 4, 8, 16, 32, 64, 128]`.
 - Inactive bucket slots receive `slot_mapping = -1` (skipped inside `batched_rope_and_kv_write_kernel`) and `context_lens = 0` (zeroed cleanly inside `paged_decode_splitk_kernel`), preserving KV isolation.
 - Calls `cuda_dev.enable_cuda_graph_htod_cache()` and runs a pre-capture warmup step so Candle's internal cuBLAS/tensor constants settle before `cudaStreamBeginCapture` -> `forward_decode_graph_body` -> `cudaStreamEndCapture` -> `cudaGraphInstantiate`.
-- In [nsys_optimized_stats.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp14/nsys_optimized_stats.txt), Nsight Systems recorded **`7` instantiated graph buckets** (`cudaGraphInstantiate_v12000`) and **`152` graph replays** (`cudaGraphLaunch_v10000`) with zero capture failures.
+- In [nsys_optimized_stats.txt](../results/runpod_a40_exp14/nsys_optimized_stats.txt), Nsight Systems recorded **`7` instantiated graph buckets** (`cudaGraphInstantiate_v12000`) and **`152` graph replays** (`cudaGraphLaunch_v10000`) with zero capture failures.
 
 ### 2.2 Negative Result: Upstream FlashInfer Header C++ API Probe
-We cloned `https://github.com/flashinfer-ai/flashinfer` at HEAD (`/tmp/flashinfer`) and built with `FLASHINFER_INCLUDE_DIR=/tmp/flashinfer/include` ([flashinfer_probe.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp14/flashinfer_probe.txt)). Compilation failed with **15 `nvcc` errors**:
+We cloned `https://github.com/flashinfer-ai/flashinfer` at HEAD (`/tmp/flashinfer`) and built with `FLASHINFER_INCLUDE_DIR=/tmp/flashinfer/include` ([flashinfer_probe.txt](../results/runpod_a40_exp14/flashinfer_probe.txt)). Compilation failed with **15 `nvcc` errors**:
 - Upstream FlashInfer HEAD removed `flashinfer::DefaultAttention` and replaced the 4-argument template `flashinfer::BatchDecodeParams<DType, DType, DType, int32_t>`.
 - `fastdiv.cuh` now requires libcu++ `cuda::fast_mod_div<uint32_t>` headers not matched by minimal standalone NVCC flags.
-- **Outcome**: Rather than tracking an unstable Python-generated JIT header interface inside a pure-Rust C-ABI bridge without Torch, we retained the optional `FLASHINFER_INCLUDE_DIR` build hook (`build.rs` `cfg(has_flashinfer)`) and executed all Phase 3 benchmarks on our self-contained, verified `sm_86` Split-K FlashDecoding and ragged prefill kernels in [paged_attention.cu](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/kernels/paged_attention.cu).
+- **Outcome**: Rather than tracking an unstable Python-generated JIT header interface inside a pure-Rust C-ABI bridge without Torch, we retained the optional `FLASHINFER_INCLUDE_DIR` build hook (`build.rs` `cfg(has_flashinfer)`) and executed all Phase 3 benchmarks on our self-contained, verified `sm_86` Split-K FlashDecoding and ragged prefill kernels in [paged_attention.cu](../crates/inference-executor/kernels/paged_attention.cu).
 
 ---
 
@@ -93,7 +93,7 @@ Despite `nsys_optimized_stats.txt` covering `C=1, 16, 32, 64` (larger workload) 
    - Worse, on `mixed_prefill_decode` (`8B`), Stage 4 regressed relative to Stage 3 (`4,766.3 ms -> 7,094.2 ms`, `105.1 -> 70.6 tok/s`, TPOT `195.8 -> 293.4 ms`) because: (a) mixed prefill+decode steps bypass the pure-decode CUDA Graph runner, and (b) cold bucket instantiations (`cudaGraphInstantiate`, `52.1 ms` across 7 buckets) plus padded `block_tables` allocations inside dynamic arrivals briefly stall interleaved steps.
 2. **Remaining 1.1x–2.9x Gap vs `vLLM 0.34.0` & `SGLang 0.5.9`**:
    - Narrowed the `C=64` gap dramatically from **13x–55x down to 1.41x (`8B`) / 2.36x (`0.6B`) vs vLLM** and even **beat `SGLang` 1.56x on `0.6B C=8`**, yet `vLLM`/`SGLang` retain a `1.4x–2.9x` lead on dense bursts (`burst_c32`, `parallel_subagents_c32`, `mixed_prefill_decode`) because:
-     1. Our `long_prefills` (`len > 16`) path in [paged_candle_qwen3.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/src/paged_candle_qwen3.rs) still executes per-sequence `index_select` + `repeat_kv` + `softmax_bf16` rather than Tensor-Core FlashAttention-2 varlen prefill (accounting for remaining `ucopy_bf16` `7.6%` / `copy2d_bf16` `3.8%` / `badd_bf16` `8.5%` in Nsight).
+     1. Our `long_prefills` (`len > 16`) path in [paged_candle_qwen3.rs](../crates/inference-executor/src/paged_candle_qwen3.rs) still executes per-sequence `index_select` + `repeat_kv` + `softmax_bf16` rather than Tensor-Core FlashAttention-2 varlen prefill (accounting for remaining `ucopy_bf16` `7.6%` / `copy2d_bf16` `3.8%` / `badd_bf16` `8.5%` in Nsight).
      2. Fused RMSNorm+residual adds and fused `Q`/`K` head-norm + RoPE would eliminate remaining `138k` `cuMemAllocAsync` scratch tensors inside Candle layers.
 3. **Transition to Phase 4**: Now that `agent-infer` runs within ~`1.05x–1.48x` (`Qwen3-8B C=1..64`) of `vLLM` / `SGLang` with zero correctness error and `21–36 µs` scheduler overhead, the engine is fast enough for Phase 4's **Adaptive Cost-Aware Agent Scheduling** policy to determine when in-flight prefix coalescing helps vs. hurts compared to immediate batching.
 

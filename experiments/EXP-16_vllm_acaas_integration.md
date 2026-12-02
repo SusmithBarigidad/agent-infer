@@ -14,12 +14,12 @@ All three runs used fresh cold-cache server restarts on `/dev/shm/qwen3-8b` with
 3. **`vllm_internal_acaas`**: Unmodified `vLLM 0.34.0` loaded with `--scheduler-cls integrations.vllm_acaas.acaas_scheduler.AcaasV1Scheduler` directly on `:8000` (plus a pre-fix ablation `vllm_internal_pre_async` recorded before discovering `vLLM 0.34.0`'s `Scheduler` vs `AsyncScheduler` subtlety).
 
 Raw artifacts:
-- [vllm_vanilla.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/vllm_vanilla.json)
-- [vllm_rust_gateway.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/vllm_rust_gateway.json)
-- [vllm_internal_acaas.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/vllm_internal_acaas.json)
-- [vllm_internal_acaas_pre_async_fix.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/vllm_internal_acaas_pre_async_fix.json)
-- [acaas_vllm_stats.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/acaas_vllm_stats.json)
-- Analysis script: [analyze_exp16.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp16.py)
+- [vllm_vanilla.json](../results/runpod_a40_exp16/vllm_vanilla.json)
+- [vllm_rust_gateway.json](../results/runpod_a40_exp16/vllm_rust_gateway.json)
+- [vllm_internal_acaas.json](../results/runpod_a40_exp16/vllm_internal_acaas.json)
+- [vllm_internal_acaas_pre_async_fix.json](../results/runpod_a40_exp16/vllm_internal_acaas_pre_async_fix.json)
+- [acaas_vllm_stats.json](../results/runpod_a40_exp16/acaas_vllm_stats.json)
+- Analysis script: [analyze_exp16.py](../scripts/analyze_exp16.py)
 
 ---
 
@@ -29,7 +29,7 @@ Raw artifacts:
   - `vanilla_vllm` vs `vllm_rust_gateway`: **5/5 exact string match**
   - `vanilla_vllm` vs `vllm_internal_acaas`: **5/5 exact string match**
   - `vanilla_vllm` vs `vllm_internal_pre_async`: **5/5 exact string match**
-- **Rust-Python Policy Parity**: `6/6` tests pass in [test_cross_language_parity.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/test_cross_language_parity.py) across all 15 deterministic [phase4.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-bench/src/phase4.rs) decision vectors (`< 1e-6` score tolerance).
+- **Rust-Python Policy Parity**: `6/6` tests pass in [test_cross_language_parity.py](../integrations/vllm_acaas/test_cross_language_parity.py) across all 15 deterministic [phase4.rs](../crates/inference-bench/src/phase4.rs) decision vectors (`< 1e-6` score tolerance).
 
 ---
 
@@ -72,9 +72,9 @@ Raw artifacts:
 
 ### 3C. Internal & Gateway Control-Plane Telemetry
 
-- **Rust ACAAS Gateway** ([vllm_rust_gateway.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/vllm_rust_gateway.json)):
+- **Rust ACAAS Gateway** ([vllm_rust_gateway.json](../results/runpod_a40_exp16/vllm_rust_gateway.json)):
   - `scheduler_step_us`: **P50 = `10 µs`**, **Mean = `14.8 µs`**, **P95 = `39 µs`**, **P99 = `71 µs`**, max = `129 µs` across 127 steps (`3,493` warm prefix blocks tracked, `54` coalesced requests / `124,384` avoided tokens, `149` deferrals, `52` critical-path priorities, `0` leader failovers).
-- **Internal `AcaasV1Scheduler`** ([acaas_vllm_stats.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/acaas_vllm_stats.json)):
+- **Internal `AcaasV1Scheduler`** ([acaas_vllm_stats.json](../results/runpod_a40_exp16/acaas_vllm_stats.json)):
   - `steps_total = 550`, `observed_steps = 530`, **online calibrated `scale = 0.8987`**, `avg_step_ms_ewma = 39.03 ms`, `tpot_budget_caps_total = 70`, `coalesced_requests_total = 7` (`22,848` saved tokens, `0` failovers), `starvation_promotions_total = 34`.
 
 ---
@@ -88,8 +88,8 @@ Raw artifacts:
    - Unlike older engines without allocation-time prefix hashing, `vLLM 0.34.0` V1 + chunked prefill already achieved **96.5% APC hit rate** natively on `simultaneous_shared_burst_c32` (`wall = 2,121.4 ms`, `482.7 tok/s`), because chunks immediately register APC blocks as they execute.
    - Explicitly holding follower requests across HTTP (`vllm_rust_gateway`: `2,593.0 ms`) or in `AcaasV1Scheduler` (`2,409.5 ms`) added scheduling hold latency (`+13.6%` to `+22.2%` wall) and slightly *lowered* net APC hit rate (`96.5% -> 94.9%`). Thus, in-flight holding should only activate when the backend lacks chunk-level APC registration (`SGLang` cold multi-batch issue) or when KV pressure forces duplicate allocations.
 3. **Critical `vLLM 0.34.0` Plugin Discovery — `Scheduler` vs. `AsyncScheduler` Ablation**:
-   - Subclassing `vllm.v1.core.sched.scheduler.Scheduler` instead of `vllm.v1.core.sched.async_scheduler.AsyncScheduler` silently disables async output-token placeholder scheduling in `SchedulerConfig.get_scheduler_cls()`. In our pre-fix run ([vllm_internal_acaas_pre_async_fix.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp16/vllm_internal_acaas_pre_async_fix.json)), this degraded **every workload by 27–73%**: `metadata_free_cold_c16` TPOT rose `51.6 -> 79.0 ms`, and `asymmetric_agent_dag` WCT jumped `4.33s -> 7.51s`.
+   - Subclassing `vllm.v1.core.sched.scheduler.Scheduler` instead of `vllm.v1.core.sched.async_scheduler.AsyncScheduler` silently disables async output-token placeholder scheduling in `SchedulerConfig.get_scheduler_cls()`. In our pre-fix run ([vllm_internal_acaas_pre_async_fix.json](../results/runpod_a40_exp16/vllm_internal_acaas_pre_async_fix.json)), this degraded **every workload by 27–73%**: `metadata_free_cold_c16` TPOT rose `51.6 -> 79.0 ms`, and `asymmetric_agent_dag` WCT jumped `4.33s -> 7.51s`.
    - Subclassing `AsyncScheduler` (plus matching `schedule(throttle_prefills)` and `finish_requests(...) -> list[Request]` in `vLLM 0.34.0`, and fixing `cap >= 0` when zero prefill budget is safe for TPOT) eliminated metadata-free regression (`2,695.5 ms` Vanilla vs `2,697.7 ms` Internal = **+0.08%**, TPOT `51.6` vs `50.6 ms`).
 4. **Metadata-Free Fallback & Upstream KV-Pool Scope**:
    - Both `vllm_rust_gateway` (`-0.3%` wall, `+0.3%` tok/s) and fixed `vllm_internal_acaas` (`+0.08%` wall, `-0.1%` tok/s) introduce negligible overhead when requests carry no agent hints.
-   - Tool-pause KV-retention priority decay (`--kv-pressure-ttl`) could not be exercised inside `--scheduler-cls` alone because `FreeKVCacheBlockQueue` resides inside `vLLM`'s block pool allocator (addressed cleanly by our `~40`-line RFC patch [vllm_block_pool_ttl.diff](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/vllm_block_pool_ttl.diff)).
+   - Tool-pause KV-retention priority decay (`--kv-pressure-ttl`) could not be exercised inside `--scheduler-cls` alone because `FreeKVCacheBlockQueue` resides inside `vLLM`'s block pool allocator (addressed cleanly by our `~40`-line RFC patch [vllm_block_pool_ttl.diff](../integrations/vllm_acaas/vllm_block_pool_ttl.diff)).

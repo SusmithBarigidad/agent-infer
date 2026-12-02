@@ -25,7 +25,7 @@ Honest systems engineering requires identifying workloads where rewriting the co
 1. **Compute-Bound Long Prefills on Dense Models (e.g. 4096+ tokens, cold cache)**:
    - When a single GPU forward pass takes 30–100 ms in GEMM/FlashAttention, saving 100–300 µs of Python scheduling or ZMQ IPC is `< 1%` of end-to-end latency. vLLM and SGLang saturate Tensor Cores identically via CUTLASS/FlashInfer/cuBLAS.
 2. **Heterogeneous DAGs Without Burst Prefix Misses (`coding_agent_discovery`)**:
-   - Measured in [EXP-06](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md): when an upstream stage has already warmed `RadixCache` before fan-out branches run, `in_flight_coalescing` adds slight waiting jitter (`TPOT P99 339 -> 374 µs`, makespan `21.03 -> 21.95 ms`) compared to `critical_path` without coalescing, even though it reduces redundant prefill tokens to `0`.
+   - Measured in [EXP-06](experiments/EXP-06_inflight_prefix_coalescing.md): when an upstream stage has already warmed `RadixCache` before fan-out branches run, `in_flight_coalescing` adds slight waiting jitter (`TPOT P99 339 -> 374 µs`, makespan `21.03 -> 21.95 ms`) compared to `critical_path` without coalescing, even though it reduces redundant prefill tokens to `0`.
    - Meanwhile, on simultaneous-arrival bursts (`high_prefix_sharing`, `parallel_subagents`), in-flight coalescing resolves the prior `0.0%` hit-rate limitation (`0.0% -> 96.9%`).
 3. **Single-Producer Uncontended Queue (`SegQueue` vs `Mutex<VecDeque>`)**:
    - Measured in Experiment 02a/02b: lock-free `SegQueue` *regressed* single-producer burst latency by 28% (`2.25 ms -> 2.88 ms`) compared to `parking_lot::Mutex<VecDeque>`.

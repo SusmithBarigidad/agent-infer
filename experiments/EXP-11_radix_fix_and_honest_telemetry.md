@@ -4,8 +4,8 @@
 **Target Commit**: `9ea498f` (`fix(cache,scheduler): collision-safe block-keyed RadixCache, split pin-leak fix, and honest 6-way telemetry (Phase 1)`)  
 **Hardware**: RunPod Pod `o5t01w3ymywmu5` (`EU-SE-1`, `NVIDIA A40 48 GB` [46,068 MiB VRAM, Compute Capability `8.6`], CUDA Driver `595.112.07`, CUDA Toolkit `12.8`)  
 **Rust Toolchain**: `rustc 1.100.1 (20ddd0171 2026-11-25)`  
-**Baselines Compared**: Physical A40 `EXP-10` (`5e6f688`), `vLLM 0.34.0`, and `SGLang 0.5.9` from [EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md)  
-**Raw Artifacts**: [results/runpod_a40_exp11/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp11/) and analysis script [scripts/analyze_exp11_exp12.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp11_exp12.py)
+**Baselines Compared**: Physical A40 `EXP-10` (`5e6f688`), `vLLM 0.34.0`, and `SGLang 0.5.9` from [EXP-10](EXP-10_a40_cuda_validation_and_comparison.md)  
+**Raw Artifacts**: [results/runpod_a40_exp11/](../results/runpod_a40_exp11/) and analysis script [scripts/analyze_exp11_exp12.py](../scripts/analyze_exp11_exp12.py)
 
 > **Validation Scope**: Every measurement in this report comes from physical NVIDIA A40 CUDA execution on downloaded HuggingFace `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-8B` (`BF16`) safetensors weights with real BPE `tokenizer.json` and `--backend paged-candle --kv-blocks 4096 --max-batch-size 64 --overlap`. Negative findings and remaining GPU-kernel gaps are reported verbatim.
 
@@ -13,11 +13,11 @@
 
 ## 1. Root Causes Fixed in Phase 1 (`9ea498f`)
 
-1. **Sub-Block Root Collision in [radix.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-cache/src/radix.rs)**:
+1. **Sub-Block Root Collision in [radix.rs](../crates/inference-cache/src/radix.rs)**:
    - Qwen3 chat prompts start with `<|im_start|>user\n` = 3 BPE tokens (`[151644, 872, 198]`, `< block_size=16`).
    - Previously, `RadixNode::children` was keyed by a single token `tokens[0]`, causing every distinct Qwen3 prompt diverging inside block 0 to collide at root, trigger `common_aligned == 0`, and break out of `insert_prefix()` with **0** radix cache hits (`EXP-10` BPE bug).
    - Fixed by keying children on `FxHashMap<u64, ChildSlot>` (`Single(usize)` / `Bucket(Vec<usize>)`) hashed over the full `block_size`-token block with exact `&tokens[..block_size]` slice equality checks, plus fixing `split_node()` so existing `RadixNodeHandle` IDs and pin counts remain intact instead of leaking pins or breaking handle references.
-2. **Separated 6-Way Telemetry & Deferred Savings Accounting ([telemetry.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-metrics/src/telemetry.rs), [scheduler.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-scheduler/src/scheduler.rs))**:
+2. **Separated 6-Way Telemetry & Deferred Savings Accounting ([telemetry.rs](../crates/inference-metrics/src/telemetry.rs), [scheduler.rs](../crates/inference-scheduler/src/scheduler.rs))**:
    - Separated telemetry into:
      - `potential_reusable_tokens_total`
      - `prefix_cached_tokens_reused`
@@ -32,11 +32,11 @@
 
 ## 2. Test Verification Results (`EXP-11`, Physical A40)
 
-- `cargo test --release -p inference-cache -p inference-scheduler` ([rust_tests_phase1.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp11/rust_tests_phase1.txt)):
+- `cargo test --release -p inference-cache -p inference-scheduler` ([rust_tests_phase1.txt](../results/runpod_a40_exp11/rust_tests_phase1.txt)):
   - `inference-cache`: **7 passed; 0 failed** (including `qwen3_three_token_chat_header_diverging_within_first_block_does_not_drop_branches`, `split_node_preserves_handles_and_prevents_pin_leaks`, `forced_hash_collisions_coexist_match_split_and_evict_safely`, `partial_and_complete_blocks_respect_alignment`).
   - `inference-scheduler`: **6 passed; 0 failed**.
-- `cargo test --release -p inference-executor --features cuda paged_candle_qwen3` ([cuda_exec_tests.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp11/cuda_exec_tests.txt)): **2 passed; 0 failed** (`paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cpu` & `_on_cuda`).
-- `cargo test --release -p inference-bench --test perf_regression --features cuda -- --nocapture` ([perf_regression_cuda.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp11/perf_regression_cuda.txt)): **6 passed; 0 failed** (including `test_real_qwen3_bpe_three_token_chat_header_coalescing` using downloaded `Qwen/Qwen3-0.6B/tokenizer.json` and `test_paged_candle_coalesced_prefix_sharing_and_isolation_cuda`).
+- `cargo test --release -p inference-executor --features cuda paged_candle_qwen3` ([cuda_exec_tests.txt](../results/runpod_a40_exp11/cuda_exec_tests.txt)): **2 passed; 0 failed** (`paged_qwen3_matches_reference_and_shares_prefix_blocks_on_cpu` & `_on_cuda`).
+- `cargo test --release -p inference-bench --test perf_regression --features cuda -- --nocapture` ([perf_regression_cuda.txt](../results/runpod_a40_exp11/perf_regression_cuda.txt)): **6 passed; 0 failed** (including `test_real_qwen3_bpe_three_token_chat_header_coalescing` using downloaded `Qwen/Qwen3-0.6B/tokenizer.json` and `test_paged_candle_coalesced_prefix_sharing_and_isolation_cuda`).
 - **Greedy HTTP Correctness (5 prompts, `EXP-11` vs `EXP-10`)**:
   - `Qwen3-8B`: **5/5** character-for-character identical (`exact=5/5`).
   - `Qwen3-0.6B`: **5/5** character-for-character identical (`exact=5/5`, and **5/5** vs `vLLM` and `SGLang`).
@@ -50,9 +50,9 @@
 | Engine / Run | Prompt Toks | Potential Reusable | Prefix Reused (`hits`/`miss`) | Physical Prefill Computed | Redundant Prefill | Failed Coalesce | Sched `P50 / P99 (µs)` |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `EXP-10` `Qwen3-8B` | ~189,022 | *(not split)* | **0** (`0` hits) | 189,022 | **121,544** | *(credited on attach)* | 43 / — |
-| `EXP-11` `Qwen3-8B` ([stats](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp11/stats_8b_full.json)) | **189,022** | **129,840** | **129,840** (`251 / 10`) | **59,182** (**-68.7%**) | **0** | **0** | **30 / 624** |
+| `EXP-11` `Qwen3-8B` ([stats](../results/runpod_a40_exp11/stats_8b_full.json)) | **189,022** | **129,840** | **129,840** (`251 / 10`) | **59,182** (**-68.7%**) | **0** | **0** | **30 / 624** |
 | `EXP-10` `Qwen3-0.6B` | ~189,024 | *(not split)* | **0** (`0` hits) | 189,024 | — | — | — |
-| `EXP-11` `Qwen3-0.6B` ([stats](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp11/stats_06b_full.json)) | **189,024** | **129,856** | **129,856** (`252 / 9`) | **59,168** (**-68.7%**) | **0** | **0** | **29 / 705** |
+| `EXP-11` `Qwen3-0.6B` ([stats](../results/runpod_a40_exp11/stats_06b_full.json)) | **189,024** | **129,856** | **129,856** (`252 / 9`) | **59,168** (**-68.7%**) | **0** | **0** | **29 / 705** |
 
 ### 3.2 `Qwen/Qwen3-8B` Agent Workloads (`EXP-10` vs. `EXP-11` vs. `vLLM` / `SGLang`)
 
@@ -78,7 +78,7 @@
 | `--chunked-prefill-policy fixed-equal-split` | 8,600.1 ms / 963.7 / 964.9 ms / `22,800` / `0` | 9,549.8 ms / **885.5 ms** (P99 `6,155.9 ms`) / 304.8 ms | 8,346.1 ms / 222.0 / 297.7 ms / `0` |
 | `--disable-critical-path` | 8,613.2 ms / 964.4 / 965.8 ms / `22,800` / `0` | 8,998.4 ms / 1,223.2 ms / 344.7 ms | 8,626.2 ms / 217.9 / 301.9 ms / `0` |
 
-**Key Ablation Takeaway**: Disabling `RadixCache` (`--disable-radix-cache`) causes **6.6x P50 / 10.3x P99 TTFT degradation** on `shared_prefix_burst_c16` (`939.8 -> 6,232.7 ms` P50, `941.1 -> 9,714.7 ms` P99) and **8.5x P99 TTFT degradation** on `sequential_agent_dag` (`294.5 -> 2,510.5 ms`). Meanwhile, `--disable-coalescing` shows identical numbers to `full` because at `--max-prefill-tokens 2048` the ~1,520-token shared prefix completes prefill in a single scheduling step before waiting followers trigger multi-chunk in-flight races; multi-chunk coalescing is isolated explicitly in [EXP-12](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-12_leader_follower_lifecycle.md).
+**Key Ablation Takeaway**: Disabling `RadixCache` (`--disable-radix-cache`) causes **6.6x P50 / 10.3x P99 TTFT degradation** on `shared_prefix_burst_c16` (`939.8 -> 6,232.7 ms` P50, `941.1 -> 9,714.7 ms` P99) and **8.5x P99 TTFT degradation** on `sequential_agent_dag` (`294.5 -> 2,510.5 ms`). Meanwhile, `--disable-coalescing` shows identical numbers to `full` because at `--max-prefill-tokens 2048` the ~1,520-token shared prefix completes prefill in a single scheduling step before waiting followers trigger multi-chunk in-flight races; multi-chunk coalescing is isolated explicitly in [EXP-12](EXP-12_leader_follower_lifecycle.md).
 
 ---
 

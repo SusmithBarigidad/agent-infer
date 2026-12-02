@@ -2,7 +2,7 @@
 
 `agent-infer` is a modular, hardware-agnostic, Rust-native LLM inference engine engineered to eliminate Python/PyTorch control-plane overhead on the production request path while introducing first-class scheduling and KV-cache primitives for multi-agent DAG workloads.
 
-Detailed diagrams are also available in [diagrams.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/docs/diagrams.md).
+Detailed diagrams are also available in [diagrams.md](docs/diagrams.md).
 
 ## 1. Core Architectural Principle: Hardware-Agnostic Core, Swappable Backend
 

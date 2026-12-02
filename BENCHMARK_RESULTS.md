@@ -113,7 +113,7 @@ Command: `cargo run --release --features metal -p inference-bench -- metal-valid
 
 ## 7. Follow-Up Research Benchmarks (Clearly Separated: Simulated vs. CPU Parity vs. Real Pretrained Qwen3)
 
-Detailed per-experiment logs live in [experiments/](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md) and design context in [LITERATURE_REVIEW.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/LITERATURE_REVIEW.md).
+Detailed per-experiment logs live in [experiments/](experiments/EXP-06_inflight_prefix_coalescing.md) and design context in [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 
 ### 7A. Simulated GPU Evaluation: In-Flight Prefix Coalescing (`EXP-06`, 10 Trials ± 95% CI, `ScaledLatency(50)`)
 
@@ -139,7 +139,7 @@ Command: `cargo run --release -p inference-bench -- compare-strategies --trials 
 | `concurrent_c64` | `radix_cache` | 256 ± 0 | 96.9 ± 0.0 | 2266 ± 55 | 3562 ± 34 | **312 ± 2** | 0.991 ± 0.000 | 7.33 ± 0.04 |
 | `concurrent_c64` | `adaptive_cp_coalescing` | **0 ± 0** | **98.4 ± 0.0** | **1854 ± 47** | **3502 ± 63** | 316 ± 5 | **0.991 ± 0.000** | **7.26 ± 0.05** |
 
-Under default `in-process --overlap` (`ZeroDelay`), `high_prefix_sharing` and `parallel_subagents` prefix hit rates jumped from **`0.0% -> 96.9%`**, and `coding_agent_discovery` reached **`97.5%`** (full table in [EXP-06](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-06_inflight_prefix_coalescing.md)).
+Under default `in-process --overlap` (`ZeroDelay`), `high_prefix_sharing` and `parallel_subagents` prefix hit rates jumped from **`0.0% -> 96.9%`**, and `coding_agent_discovery` reached **`97.5%`** (full table in [EXP-06](experiments/EXP-06_inflight_prefix_coalescing.md)).
 
 ### 7B. Simulated GPU Evaluation: Adaptive Chunked Prefill (`EXP-07`, 10 Trials ± 95% CI, `ScaledLatency(50)`)
 
@@ -152,7 +152,7 @@ Under default `in-process --overlap` (`ZeroDelay`), `high_prefix_sharing` and `p
 
 ### 7C. Corrected CPU Control-Plane Parity (`EXP-08`, Matched Percentiles across 10 Trials ± 95% CI)
 
-Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_step_c{1..256}` with Radix match + `BlockPool` alloc + decode continuation, and `sse_json_chunk`) across 10 trials on Apple M3 Pro (`python3 scripts/profile_python_vs_rust.py --parity --trials 10` vs `cargo run --release -p inference-bench -- parity-bench --trials 10`). See [EXP-08](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-08_python_vs_rust_parity.md) for all percentiles.
+Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_step_c{1..256}` with Radix match + `BlockPool` alloc + decode continuation, and `sse_json_chunk`) across 10 trials on Apple M3 Pro (`python3 scripts/profile_python_vs_rust.py --parity --trials 10` vs `cargo run --release -p inference-bench -- parity-bench --trials 10`). See [EXP-08](experiments/EXP-08_python_vs_rust_parity.md) for all percentiles.
 
 | Operation | Python 3.15 P50 us | Python 3.15 P99 us | Rust P50 us | Rust P99 us | P50 Speedup | P99 Speedup |
 |---|---:|---:|---:|---:|---:|---:|
@@ -167,7 +167,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ### 7D. Actual Pretrained `Qwen/Qwen3-0.6B` Model Inference (`EXP-09`, CPU & Apple Metal, 3 Trials ± 95% CI)
 
-> **Real Neural Inference**: Executed with downloaded HuggingFace `Qwen/Qwen3-0.6B` safetensors weights (`28` layers, `151,936` vocab) and `HfTokenizer` across 3 greedy prompts (verifiably **70/70 (100.0%)** identical generated tokens between CPU `F32` and Metal `F16`; prefill logit `max_abs_diff = 0.05589`; see [EXP-09](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-09_qwen3_pretrained_validation.md) for verbatim transcripts).
+> **Real Neural Inference**: Executed with downloaded HuggingFace `Qwen/Qwen3-0.6B` safetensors weights (`28` layers, `151,936` vocab) and `HfTokenizer` across 3 greedy prompts (verifiably **70/70 (100.0%)** identical generated tokens between CPU `F32` and Metal `F16`; prefill logit `max_abs_diff = 0.05589`; see [EXP-09](experiments/EXP-09_qwen3_pretrained_validation.md) for verbatim transcripts).
 
 | Backend | Dtype | Load ms | Prefill tok/s (95% CI) | Decode tok/s (95% CI) | Mean TTFT ms (95% CI) | Mean TPOT ms (95% CI) |
 |---|---|---:|---:|---:|---:|---:|
@@ -178,7 +178,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ## 8. Physical NVIDIA A40 (48 GB) CUDA Validation (`EXP-10`, Qwen3-0.6B / 4B / 8B `BF16`)
 
-> **Real NVIDIA Hardware**: Executed on Runpod `NVIDIA A40` (`46,068 MiB` VRAM, CC `8.6`, CUDA `12.8`, `Intel Xeon Gold 6342`) against `PyTorch 2.14.0+cu130`, `vLLM 0.34.0` (FlashAttention-2 + `--enable-prefix-caching --enable-chunked-prefill`), and `SGLang 0.5.9` (RadixAttention + FlashInfer + chunked prefill). Full raw outputs, ablations, and negative findings in [EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md) and [results/runpod_a40/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40/results/).
+> **Real NVIDIA Hardware**: Executed on Runpod `NVIDIA A40` (`46,068 MiB` VRAM, CC `8.6`, CUDA `12.8`, `Intel Xeon Gold 6342`) against `PyTorch 2.14.0+cu130`, `vLLM 0.34.0` (FlashAttention-2 + `--enable-prefix-caching --enable-chunked-prefill`), and `SGLang 0.5.9` (RadixAttention + FlashInfer + chunked prefill). Full raw outputs, ablations, and negative findings in [EXP-10](experiments/EXP-10_a40_cuda_validation_and_comparison.md) and [results/runpod_a40/](results/runpod_a40/results/).
 
 ### 8A. Phase 1: Single-Stream CUDA `BF16` Correctness & Throughput (3 Trials ± 95% CI)
 
@@ -208,13 +208,13 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 ### 8C. Candid Hardware Findings & Root Causes (`EXP-10`)
 - **CPU Scheduling Overhead Confirmed Negligible on Real Hardware**: Across all 261 HTTP requests (`795` steps), `agent-infer` live `scheduler_step_us` stayed at **43 µs P50** (`11–49 µs` per workload), `< 0.15%` of GPU forward-pass time.
 - **Batched Kernel Bottleneck**: `PagedCandleQwen3Executor` iterates sequentially per sequence over `slice_set` and `index_select` + `matmul`, causing `agent-infer` decode TPOT to scale linearly with concurrency (`13x–14x` slower than `vLLM` FlashAttention-2 and `SGLang` FlashInfer + CUDA graphs at `C=64` on `8B`, `49x–75x` on `0.6B`).
-- **Real Chat-Template BPE `RadixCache` Root Bug**: Real Qwen3 BPE `<|im_start|>user\n` is 3 tokens (`[151644, 872, 198]`, `< block_size=16`), so [radix.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-cache/src/radix.rs#L279-L304) (`children` keyed by `tokens[0]`) exited on `common_aligned == 0`, causing `prefix_cache_hits = 0` on BPE bursts while `vLLM` hit `65.8%` (`124,352 / 189,024`) and `SGLang` hit `61.0%` (`115,316 / 189,034`). Keying child edges by `block_size` hash fixes this for real tokenizers.
+- **Real Chat-Template BPE `RadixCache` Root Bug**: Real Qwen3 BPE `<|im_start|>user\n` is 3 tokens (`[151644, 872, 198]`, `< block_size=16`), so [radix.rs](crates/inference-cache/src/radix.rs#L279-L304) (`children` keyed by `tokens[0]`) exited on `common_aligned == 0`, causing `prefix_cache_hits = 0` on BPE bursts while `vLLM` hit `65.8%` (`124,352 / 189,024`) and `SGLang` hit `61.0%` (`115,316 / 189,034`). Keying child edges by `block_size` hash fixes this for real tokenizers.
 
 ---
 
 ## 9. Phase 1 & Phase 2 Physical NVIDIA A40 Validation (`EXP-11` & `EXP-12`)
 
-> **Follow-Up Validation (`$0.5894` spend on RunPod A40 `o5t01w3ymywmu5`)**: Evaluated Phase 1 (`9ea498f` — collision-safe block-keyed `RadixCache`, `split_node` pin fix, honest 6-way telemetry) and Phase 2 (`494a6d8` + `42da11f` — explicit `SharedPrefixState` lifecycle, multi-chunk coalescing, tight-KV eviction/preemption safety) against `EXP-10`, `vLLM 0.34.0`, and `SGLang 0.5.9`. Full tables in [EXP-11](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-11_radix_fix_and_honest_telemetry.md) and [EXP-12](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-12_leader_follower_lifecycle.md).
+> **Follow-Up Validation (`$0.5894` spend on RunPod A40 `o5t01w3ymywmu5`)**: Evaluated Phase 1 (`9ea498f` — collision-safe block-keyed `RadixCache`, `split_node` pin fix, honest 6-way telemetry) and Phase 2 (`494a6d8` + `42da11f` — explicit `SharedPrefixState` lifecycle, multi-chunk coalescing, tight-KV eviction/preemption safety) against `EXP-10`, `vLLM 0.34.0`, and `SGLang 0.5.9`. Full tables in [EXP-11](experiments/EXP-11_radix_fix_and_honest_telemetry.md) and [EXP-12](experiments/EXP-12_leader_follower_lifecycle.md).
 
 ### 9A. Before vs. After Physical BPE Prefix Reuse & Telemetry (`EXP-10` -> `EXP-11` -> `EXP-12`, `Qwen3-8B` `BF16`)
 
@@ -241,7 +241,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ## 10. Phase 3 Physical NVIDIA A40 Batched CUDA Kernels & CUDA Graphs (`EXP-13` & `EXP-14`)
 
-> **Physical NVIDIA A40 (`gc8ljqgh62r0ow`, `46,068 MiB`, CUDA `12.8`, terminated cleanly; balance `$6.9250`)**: Profiled before/after with Nsight Systems (`nsys`), evaluated `Stage 1` (fused projections + no event tracking + GPU argmax), `Stage 3` (batched `sm_86` paged decode Split-K + ragged prefill + fused RoPE/KV-write + `silu_and_mul`), and `Stage 4` (+ bucketed CUDA Graph decode capture/replay) across `Qwen/Qwen3-8B` and `Qwen/Qwen3-0.6B` (`BF16`). Full data in [EXP-13](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-13_nsight_profile_and_batched_cuda_kernels.md) and [EXP-14](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-14_cuda_graphs_and_engine_comparison.md).
+> **Physical NVIDIA A40 (`gc8ljqgh62r0ow`, `46,068 MiB`, CUDA `12.8`, terminated cleanly; balance `$6.9250`)**: Profiled before/after with Nsight Systems (`nsys`), evaluated `Stage 1` (fused projections + no event tracking + GPU argmax), `Stage 3` (batched `sm_86` paged decode Split-K + ragged prefill + fused RoPE/KV-write + `silu_and_mul`), and `Stage 4` (+ bucketed CUDA Graph decode capture/replay) across `Qwen/Qwen3-8B` and `Qwen/Qwen3-0.6B` (`BF16`). Full data in [EXP-13](experiments/EXP-13_nsight_profile_and_batched_cuda_kernels.md) and [EXP-14](experiments/EXP-14_cuda_graphs_and_engine_comparison.md).
 
 ### 10A. Nsight Systems Before (`EXP-12` `C=1..32`) vs. After (`Stage 4` `C=1..64`)
 
@@ -272,7 +272,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ## 11. Phase 4 Adaptive Cost-Aware Agent Scheduling (`EXP-15`)
 
-> **A40-Calibrated Discrete-Event Simulation + Local Real CPU Tensor Validation (Zero RunPod Spend)**: Calibrated `HardwareCostModel` & `AcaasDecisionEngine` (`cost_model.rs`, `policy.rs`) against physical A40 `EXP-14` (`cold_c1..c64` TPOT error `0.0%–3.3%` on `8B`, overall 16-workload `TPOT MAPE = 17.88%`) and evaluated across separate Tuning (4 workloads) and Held-Out (7 unseen workloads × 5 seeds) suites vs 6 baselines (`fifo`, `lpm`, `unconditional_coalescing`, `critical_path_only`, `continuum_ttl`, `topas_workflow`). Full mathematical formulation, sensitivity, ablations, and negative trade-offs in [EXP-15](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-15_adaptive_cost_aware_scheduling.md).
+> **A40-Calibrated Discrete-Event Simulation + Local Real CPU Tensor Validation (Zero RunPod Spend)**: Calibrated `HardwareCostModel` & `AcaasDecisionEngine` (`cost_model.rs`, `policy.rs`) against physical A40 `EXP-14` (`cold_c1..c64` TPOT error `0.0%–3.3%` on `8B`, overall 16-workload `TPOT MAPE = 17.88%`) and evaluated across separate Tuning (4 workloads) and Held-Out (7 unseen workloads × 5 seeds) suites vs 6 baselines (`fifo`, `lpm`, `unconditional_coalescing`, `critical_path_only`, `continuum_ttl`, `topas_workflow`). Full mathematical formulation, sensitivity, ablations, and negative trade-offs in [EXP-15](experiments/EXP-15_adaptive_cost_aware_scheduling.md).
 
 | Held-Out Workload (5 Seeds) | `FIFO` WCT P95 / SLO | `LPM` / `Continuum` WCT P95 / SLO | `TOPAS`-like WCT P95 / SLO | `ACAAS` WCT P95 / SLO | Key Finding |
 |---|---|---|---|---|---|
@@ -290,7 +290,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ## 12. Phase 5 Production Engine Integration on Physical NVIDIA A40 (`EXP-16`)
 
-> **Physical NVIDIA A40 (`4hngt9c2zbccko`, `CA-MTL-1`, `$0.1864` total spend, terminated cleanly; balance `$6.7101`)**: Integrated `ACAAS` both as a zero-fork external Rust OpenAI gateway (`--backend proxy`) and as an internal `vLLM V1` `--scheduler-cls` plugin (`AcaasV1Scheduler`) serving **`Qwen/Qwen3-8B` (`BF16`)** with identical flags (`--enable-prefix-caching --enable-chunked-prefill --max-model-len 4096 --max-num-batched-tokens 2048`) vs unmodified `vLLM 0.34.0`. Full report in [EXP-16](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-16_vllm_acaas_integration.md).
+> **Physical NVIDIA A40 (`4hngt9c2zbccko`, `CA-MTL-1`, `$0.1864` total spend, terminated cleanly; balance `$6.7101`)**: Integrated `ACAAS` both as a zero-fork external Rust OpenAI gateway (`--backend proxy`) and as an internal `vLLM V1` `--scheduler-cls` plugin (`AcaasV1Scheduler`) serving **`Qwen/Qwen3-8B` (`BF16`)** with identical flags (`--enable-prefix-caching --enable-chunked-prefill --max-model-len 4096 --max-num-batched-tokens 2048`) vs unmodified `vLLM 0.34.0`. Full report in [EXP-16](experiments/EXP-16_vllm_acaas_integration.md).
 
 | Workload / Metric (`Qwen/Qwen3-8B` A40) | `Vanilla vLLM 0.34.0` | `vLLM + Rust ACAAS Gateway` | `vLLM + AcaasV1Scheduler` | Key Finding |
 |---|---|---|---|---|
@@ -302,13 +302,13 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 | `simultaneous_shared_burst_c32` **Wall / APC** | **`2,121.4 ms`** / **`96.5%`** | `2,593.0 ms` / `94.9%` | `2,409.5 ms` / `94.9%` | **Negative result**: holding bursts behind vLLM V1 chunked APC adds hold latency (`+13.6%–22.2%`) |
 | `metadata_free_cold_c16` **Wall / TPOT P50** | `2,695.5 ms` / `51.6 ms` | **`2,688.1 ms` / `50.5 ms`** | `2,697.7 ms` / `50.6 ms` | Zero fallback overhead (`10 µs` Rust proxy P50; fixed `3,536.7 ms` regression via `AsyncScheduler`) |
 
-- **Empirical Capabilities & Pitfalls**: `EXP-16` proves cleanly that (a) external proxies improve queue-level **TTFT** (`-37.9%`) at `10 µs` Rust scheduling cost, (b) internal `--scheduler-cls` plugins control step-level **TPOT** (`-38.6%`), and (c) custom `vLLM 0.34.0` plugins must subclass `AsyncScheduler` (subclassing `Scheduler` regressed TPOT by 53–91% across all workloads in our pre-fix trace), while KV-pool TTL eviction remains gated on upstream `FreeKVCacheBlockQueue` hooks ([vllm_block_pool_ttl.diff](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/integrations/vllm_acaas/vllm_block_pool_ttl.diff)).
+- **Empirical Capabilities & Pitfalls**: `EXP-16` proves cleanly that (a) external proxies improve queue-level **TTFT** (`-37.9%`) at `10 µs` Rust scheduling cost, (b) internal `--scheduler-cls` plugins control step-level **TPOT** (`-38.6%`), and (c) custom `vLLM 0.34.0` plugins must subclass `AsyncScheduler` (subclassing `Scheduler` regressed TPOT by 53–91% across all workloads in our pre-fix trace), while KV-pool TTL eviction remains gated on upstream `FreeKVCacheBlockQueue` hooks ([vllm_block_pool_ttl.diff](integrations/vllm_acaas/vllm_block_pool_ttl.diff)).
 
 ---
 
 ## 13. Phase 6 Scientifically Controlled Evaluation (`EXP-17`, Physical A40, 12 Configs × 3 Reps)
 
-> **Physical NVIDIA A40 (`gmh2jdsodgo730`, `CA-MTL-1`, `$2.5884` spend including post-run SSH idle hang, terminated & verified `pods=[]`; balance `$4.0813`)**: Frozen-policy evaluation on **`Qwen/Qwen3-8B` (`BF16`)** across 3 arrival rates (`lambda = 1.0, 2.0, 3.5 req/s`, 3 independent reps ± 95% CI), contended SWE-bench DAGs, and tool-pause traces ([phase6_public_traces.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/workloads/phase6_public_traces.json)). All 11 `vLLM` configs used identical `--num-gpu-blocks-override 1024` (`65,536` KV tokens); `SGLang 0.5.9` ran `--max-total-tokens 16384`. Full report & SVGs in [EXP-17](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-17_publication_evaluation.md).
+> **Physical NVIDIA A40 (`gmh2jdsodgo730`, `CA-MTL-1`, `$2.5884` spend including post-run SSH idle hang, terminated & verified `pods=[]`; balance `$4.0813`)**: Frozen-policy evaluation on **`Qwen/Qwen3-8B` (`BF16`)** across 3 arrival rates (`lambda = 1.0, 2.0, 3.5 req/s`, 3 independent reps ± 95% CI), contended SWE-bench DAGs, and tool-pause traces ([phase6_public_traces.json](workloads/phase6_public_traces.json)). All 11 `vLLM` configs used identical `--num-gpu-blocks-override 1024` (`65,536` KV tokens); `SGLang 0.5.9` ran `--max-total-tokens 16384`. Full report & SVGs in [EXP-17](experiments/EXP-17_publication_evaluation.md).
 
 | Configuration (`lambda = 3.5 req/s`, 3 Reps) | Strict Goodput (`req/s` ± CI95) | Std Goodput (`req/s` ± CI95) | Int. Std Goodput | Int. TPOT P95 (ms) | BG E2E P50 (ms) | Contended DAG WCT P50 |
 |---|---|---|---|---|---|---|
@@ -328,7 +328,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ## 14. Phase 7A Equal-16k KV & `mgr.free()` `KV_TTL` Validation (`EXP-18`, Physical A40, Batch 1)
 
-> **Physical NVIDIA A40 (`7amvocjnygmrit`, `EU-SE-1`, `$1.7479` total spend including post-run Pod idle window before session resume, terminated & verified `pods=[]`, balance `$2.3334`)**: Evaluated 5 configurations serving **`Qwen/Qwen3-8B` (`BF16`)** with **all engines pinned identically to `16,384` KV tokens** (`--num-gpu-blocks-override 256` on `vLLM 0.34.0` vs `--max-total-tokens 16384` on `SGLang 0.5.9`, verified in server logs) using Phase 7A fixes (DAG-safe background starvation separation + `KVCacheManager.free()` wrapping for `KV_TTL`). Batch 2 (`0.6B`/`4B`) was skipped per the balance budget guard. Full report & SVGs in [EXP-18](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-18_equal_kv_and_multimodel_validation.md).
+> **Physical NVIDIA A40 (`7amvocjnygmrit`, `EU-SE-1`, `$1.7479` total spend including post-run Pod idle window before session resume, terminated & verified `pods=[]`, balance `$2.3334`)**: Evaluated 5 configurations serving **`Qwen/Qwen3-8B` (`BF16`)** with **all engines pinned identically to `16,384` KV tokens** (`--num-gpu-blocks-override 256` on `vLLM 0.34.0` vs `--max-total-tokens 16384` on `SGLang 0.5.9`, verified in server logs) using Phase 7A fixes (DAG-safe background starvation separation + `KVCacheManager.free()` wrapping for `KV_TTL`). Batch 2 (`0.6B`/`4B`) was skipped per the balance budget guard. Full report & SVGs in [EXP-18](experiments/EXP-18_equal_kv_and_multimodel_validation.md).
 
 | Configuration (Equal `16,384` KV, `λ=3.5`, 3 Reps) | Overall Strict / Std Goodput (`req/s`) | Int.\ Strict / Std SLO | Int.\ TPOT P50 / P95 (ms) | Int.\ TTFT P50 (ms) | `tool_pause` APC / TTFT50 | `asymmetric_dag` WCT50 | Greedy Parity |
 |---|---|---|---|---|---|---|---|
@@ -344,7 +344,7 @@ Compares identical algorithmic operations (`radix_match_2k_64b`, `full_sched_ste
 
 ## 15. Phase 8 KV-Pressure Relaxation & Multi-Model Validation (`EXP-19`, Physical A40, `8B` + `4B`)
 
-> **Physical NVIDIA A40 (`3kw15x894e12gk`, `EU-SE-1`, `$0.5161` spend, terminated cleanly & verified `pods=[]`; final balance `$1.7907`)**: Evaluated `ACAAS v3` (KV-pressure-aware TPOT-cap relaxation + `total_num_scheduled_tokens` calibration fix) across both **`Qwen/Qwen3-8B`** (`16k` and `65k` KV) and **`Qwen/Qwen3-4B`** (`65k` and `16k` KV, `λ = 2.0, 3.5, 5.5`), achieving **`5/5` exact greedy parity** on all 6 runs. Full report & SVGs in [EXP-19](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-19_kv_relaxation_and_multimodel_validation.md).
+> **Physical NVIDIA A40 (`3kw15x894e12gk`, `EU-SE-1`, `$0.5161` spend, terminated cleanly & verified `pods=[]`; final balance `$1.7907`)**: Evaluated `ACAAS v3` (KV-pressure-aware TPOT-cap relaxation + `total_num_scheduled_tokens` calibration fix) across both **`Qwen/Qwen3-8B`** (`16k` and `65k` KV) and **`Qwen/Qwen3-4B`** (`65k` and `16k` KV, `λ = 2.0, 3.5, 5.5`), achieving **`5/5` exact greedy parity** on all 6 runs. Full report & SVGs in [EXP-19](experiments/EXP-19_kv_relaxation_and_multimodel_validation.md).
 
 | Model / KV | Config (`λ = 3.5` unless noted) | Strict Goodput (`req/s`) | Int.\ Strict / Std % | Int.\ TPOT P50 / P95 (`ms`) | Int.\ TTFT P50 (`ms`) | `kv_relax` / `starv` | DAG WCT P50 (`ms`) |
 |---|---|---:|---:|---:|---:|---|---:|

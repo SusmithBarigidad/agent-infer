@@ -2,13 +2,13 @@
 
 > **Physical Hardware Validation (`NVIDIA A40 48 GB`, Pod `gmh2jdsodgo730` in `CA-MTL-1`, `$0.59/hr`, Terminated cleanly; `pods=[]`, `networkVolumes=[]`, `globalVolumes=[]`)**: Executed a frozen-policy, 12-configuration comparative study on **`Qwen/Qwen3-8B` (`BF16`)** across 3 open-loop Poisson arrival rates (`lambda = 1.0, 2.0, 3.5 req/s`, **3 independent repetitions** each), contended SWE-bench DAGs, and tool-pause stress traces sourced from public benchmarks (**`princeton-nlp/SWE-bench_Lite`** MIT license, **`Exgentic/agent-llm-traces`**, and **`agent-perf-bench/AgentPerfBench`** profiles).
 >
-> **Budget & Scope Disclosure**: Matrix 1 (all 12 controlled `8B` baselines & independent ablations, `36` multi-rate repetitions + `36` DAG/tool runs) completed cleanly at `06:11Z`. Due to an SSH session hang leaving the Pod idle after Matrix 1 finished (`task-3082`), RunPod spend reached **`$2.5884`** (balance `$6.6697 -> $4.0813`), above our `$1.50` target cap. Per our hard budget guard, Matrix 2 (`default 0.88` scaling) and Matrix 3 (`0.6B`/`4B`) were cancelled immediately rather than spending extra GPU dollars. All 12 Matrix 1 JSONs, 6 `.acaas_stats.json` files, server logs, CSVs, and SVGs are preserved in [results/runpod_a40_exp17/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp17/).
+> **Budget & Scope Disclosure**: Matrix 1 (all 12 controlled `8B` baselines & independent ablations, `36` multi-rate repetitions + `36` DAG/tool runs) completed cleanly at `06:11Z`. Due to an SSH session hang leaving the Pod idle after Matrix 1 finished (`task-3082`), RunPod spend reached **`$2.5884`** (balance `$6.6697 -> $4.0813`), above our `$1.50` target cap. Per our hard budget guard, Matrix 2 (`default 0.88` scaling) and Matrix 3 (`0.6B`/`4B`) were cancelled immediately rather than spending extra GPU dollars. All 12 Matrix 1 JSONs, 6 `.acaas_stats.json` files, server logs, CSVs, and SVGs are preserved in [results/runpod_a40_exp17/](../results/runpod_a40_exp17/).
 
 ---
 
 ## 1. Experimental Controls, KV-Capacity Audit & Public Trace Provenance
 
-1. **Public Dataset Provenance** ([prepare_phase6_traces.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/prepare_phase6_traces.py), manifest [phase6_public_traces.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/workloads/phase6_public_traces.json)):
+1. **Public Dataset Provenance** ([prepare_phase6_traces.py](../scripts/prepare_phase6_traces.py), manifest [phase6_public_traces.json](../workloads/phase6_public_traces.json)):
    - `princeton-nlp/SWE-bench_Lite` (`test` split, **MIT License**): 40 real repository issues driving multi-turn prompts and SWE-bench coding DAGs.
    - `Exgentic/agent-llm-traces` (`train` split): 12 OpenTelemetry agent sessions (`13` extracted `20–5000 ms` inter-turn tool gaps, raw median `2,908.1 ms`, clipped to `[350, 950] ms` for tractable multi-turn tight-KV replay).
    - `agent-perf-bench/AgentPerfBench` (`trace_replay` summary split): 12 reference multi-turn serving profiles.
@@ -53,7 +53,7 @@
 - **Moderate (`lambda = 2.0`)**: Divergence begins — Strict attainment reaches `98.5%` on `ACAAS Full` (`2.191±0.385 req/s`, Int. TPOT P95 `40.3 ms`) vs `97.0%` on `FCFS`/`Priority` (`41.1–42.4 ms`) and `84.2%` on `SGLang (16k KV)`.
 - **Saturated (`lambda = 3.5`)**: **`ACAAS Full` delivers `4.511 ± 0.125 req/s` Strict goodput (`+23.9%` over `vLLM Priority` `3.640 ± 0.123` with non-overlapping 95% CIs, and `+12.2%` over `vLLM Tuned 512` `4.020 ± 0.195`)**, keeping Interactive TPOT P95 at **`43.4 ± 3.1 ms` (`-39.9%` vs FCFS)** without sacrificing total token throughput (`103.3` vs `102.4 tok/s`).
 - Trade-off: Shielding interactive decode slows background prefill queues (`bg_ttft95`: `622.2 -> 1,791.8 ms`, `bg_e2e50`: `1,402.2 -> 1,533.1 ms`, `jain`: `0.886 -> 0.874`).
-- Pareto files: [pareto_tpot_vs_throughput.svg](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp17/pareto/pareto_tpot_vs_throughput.svg), [pareto_goodput_vs_lambda.svg](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp17/pareto/pareto_goodput_vs_lambda.svg), [ablation_attribution.svg](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp17/pareto/ablation_attribution.svg).
+- Pareto files: [pareto_tpot_vs_throughput.svg](../results/runpod_a40_exp17/pareto/pareto_tpot_vs_throughput.svg), [pareto_goodput_vs_lambda.svg](../results/runpod_a40_exp17/pareto/pareto_goodput_vs_lambda.svg), [ablation_attribution.svg](../results/runpod_a40_exp17/pareto/ablation_attribution.svg).
 
 ### 3C. Contended Asymmetric DAGs & Tool-Pause Tight-KV Stress (3 Reps ± 95% CI)
 

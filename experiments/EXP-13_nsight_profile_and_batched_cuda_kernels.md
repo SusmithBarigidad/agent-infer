@@ -2,18 +2,18 @@
 
 > **Status**: Verified on physical **NVIDIA A40 48 GB** (`46,068 MiB` VRAM, Compute Capability `8.6`, CUDA `12.8`, driver `550+`, RunPod Pod `gc8ljqgh62r0ow`, EU-SE-1, `$0.59/hr`, **terminated cleanly with zero active billable resources**; final account balance `$6.9250`).  
 > **Code Commits**: `e7bc117`, `6277e9e`, `27f33a4`, `af909fd` (`paged_attention.cu`, `cuda_graph_ffi.cu`, `flashinfer_bridge.cu`, `cuda_ffi.rs`, `paged_candle_qwen3.rs`, `candle_qwen3.rs`).  
-> **Analysis Script**: [analyze_exp13_exp14.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp13_exp14.py)  
-> **Raw Artifacts**: [results/runpod_a40_exp13/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp13/)
+> **Analysis Script**: [analyze_exp13_exp14.py](../scripts/analyze_exp13_exp14.py)  
+> **Raw Artifacts**: [results/runpod_a40_exp13/](../results/runpod_a40_exp13/)
 
 ---
 
 ## 1. Objective & Root-Cause Hypothesis
 
-In [EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md), [EXP-11](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-11_radix_fix_and_honest_telemetry.md), and [EXP-12](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-12_leader_follower_lifecycle.md), fixing `RadixCache` sub-block collisions and `SharedPrefixState` coalescing eliminated `100%` of redundant prefill tokens (`0` recomputed vs `121,544` in `EXP-10`) while keeping Rust scheduler CPU overhead at `24–31 µs P50`. However, batched `Qwen3-8B` decode TPOT still collapsed **4.9x** from `C=32` (`291.4 ms`) to `C=64` (`1,437.5 ms`), trailing `vLLM 0.34.0` and `SGLang 0.5.9` by `10x–19x` on `8B` and `49x–56x` on `0.6B`.
+In [EXP-10](EXP-10_a40_cuda_validation_and_comparison.md), [EXP-11](EXP-11_radix_fix_and_honest_telemetry.md), and [EXP-12](EXP-12_leader_follower_lifecycle.md), fixing `RadixCache` sub-block collisions and `SharedPrefixState` coalescing eliminated `100%` of redundant prefill tokens (`0` recomputed vs `121,544` in `EXP-10`) while keeping Rust scheduler CPU overhead at `24–31 µs P50`. However, batched `Qwen3-8B` decode TPOT still collapsed **4.9x** from `C=32` (`291.4 ms`) to `C=64` (`1,437.5 ms`), trailing `vLLM 0.34.0` and `SGLang 0.5.9` by `10x–19x` on `8B` and `49x–56x` on `0.6B`.
 
 The goal of **EXP-13** is to:
 1. Profile the `EXP-12` CUDA executor with **Nsight Systems (`nsys`)** and probe **Nsight Compute (`ncu`)** to measure kernel launches, synchronization/event-tracking overhead, DtoH/HtoD memory traffic, and per-sequence KV copy overhead.
-2. Replace the sequential per-sequence attention/projection loop in [paged_candle_qwen3.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/src/paged_candle_qwen3.rs) with Stage 1 (fused projections, event-tracking removal, GPU argmax) and Stage 3 (custom `sm_86` batched CUDA kernels in [paged_attention.cu](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/kernels/paged_attention.cu)).
+2. Replace the sequential per-sequence attention/projection loop in [paged_candle_qwen3.rs](../crates/inference-executor/src/paged_candle_qwen3.rs) with Stage 1 (fused projections, event-tracking removal, GPU argmax) and Stage 3 (custom `sm_86` batched CUDA kernels in [paged_attention.cu](../crates/inference-executor/kernels/paged_attention.cu)).
 3. Benchmark Stage 1 and Stage 3 independently on A40 while validating **100% greedy token correctness** against `F32` reference and `vLLM`/`SGLang`.
 
 ---
@@ -21,7 +21,7 @@ The goal of **EXP-13** is to:
 ## 2. Baseline Profiling Diagnosis (`nsys` & `ncu`)
 
 ### 2.1 Nsight Systems Baseline (`EXP-12` Config, `Qwen3-8B` `BF16`, `C=1,16,32`)
-Captured via `nsys profile --trace=cuda,nvtx` over [nsys_baseline_stats.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp13/nsys_baseline_stats.txt) (`Total CUDA API time = 23,304.7 ms`, `Total GPU kernel time = 14,067.7 ms`):
+Captured via `nsys profile --trace=cuda,nvtx` over [nsys_baseline_stats.txt](../results/runpod_a40_exp13/nsys_baseline_stats.txt) (`Total CUDA API time = 23,304.7 ms`, `Total GPU kernel time = 14,067.7 ms`):
 
 | Profiler Signal (`EXP-12` Baseline, `C=1,16,32`) | Measured Value | Root Cause in Baseline Executor |
 |---|---|---|
@@ -33,7 +33,7 @@ Captured via `nsys profile --trace=cuda,nvtx` over [nsys_baseline_stats.txt](fil
 | Tensor Core GEMMs (`cutlass`/`ampere_bf16` GEMM) | **`5,580.5 ms` (`39.5%` of total GPU time)** | GPU spent less time on matrix multiplication than on KV data movement |
 
 ### 2.2 Nsight Compute (`ncu`) Container PMU Diagnostic
-Probing the compiled test binary with `/usr/local/cuda-12.8/bin/ncu --target-processes all --launch-count 1` ([ncu_probe.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp13/ncu_probe.txt)) connected to PID `13920` cleanly and returned:
+Probing the compiled test binary with `/usr/local/cuda-12.8/bin/ncu --target-processes all --launch-count 1` ([ncu_probe.txt](../results/runpod_a40_exp13/ncu_probe.txt)) connected to PID `13920` cleanly and returned:
 ```text
 ==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0.
 ```
@@ -46,10 +46,10 @@ RunPod containers run without `CAP_SYS_ADMIN` / `RmProfilingAdminOnly=0`, blocki
 ### 3.1 Stage 1: Projection Fusion, Event Tracking Removal & GPU Argmax (`--disable-cuda-paged-attn --disable-cuda-graphs`)
 - **`QkvProj::Fused` & `MlpGateUp::Fused`**: Concatenate `[q_proj; k_proj; v_proj]` and `[gate_proj; up_proj]` weights at model load so each transformer block performs 2 GEMMs instead of 5.
 - **`dev.disable_event_tracking()`**: Eliminates millions of `cuEventCreate`/`cuEventDestroy_v2` calls on Candle's default stream.
-- **`batched_argmax_kernel`** ([paged_attention.cu](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/kernels/paged_attention.cu)): Reduces `[N, 151936]` BF16 logits on-device via warp shuffle + shared reduction, transferring only `N × 4` bytes DtoH when `temperature <= 0`.
+- **`batched_argmax_kernel`** ([paged_attention.cu](../crates/inference-executor/kernels/paged_attention.cu)): Reduces `[N, 151936]` BF16 logits on-device via warp shuffle + shared reduction, transferring only `N × 4` bytes DtoH when `temperature <= 0`.
 
 ### 3.2 Stage 3: Custom Batch-Wide CUDA Kernels (`--disable-cuda-graphs`)
-Implemented and compiled in [build.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/build.rs) for `sm_86` (`-O3 --use_fast_math --expt-relaxed-constexpr`):
+Implemented and compiled in [build.rs](../crates/inference-executor/build.rs) for `sm_86` (`-O3 --use_fast_math --expt-relaxed-constexpr`):
 1. **`silu_and_mul_kernel`**: Computes `silu(gate) * up` directly over contiguous `[T, 2 * inter_dim]` `gate_up_proj` output (`cuda_ffi::ops::silu_and_mul`).
 2. **`batched_rope_and_kv_write_kernel`**: Single kernel launch across all `total_tokens` in a ragged batch applying NeoX RoPE in-place to `Q` & `K` and scattering `K` & strided `V` (directly reading the narrowed column slice of `qkv` via `v_row_stride`) into `[num_blocks, num_kv_heads, block_size, head_dim]` pools.
 3. **`paged_decode_splitk_kernel` + `paged_decode_reduce_kernel`**: FlashDecoding split-K online-softmax kernel across all `len == 1` decode sequences in parallel (`num_splits = 8` for small decode batches or long contexts `> 256`, `1` otherwise), reading directly from non-contiguous physical `block_tables`.
@@ -58,11 +58,11 @@ Implemented and compiled in [build.rs](file:///Users/susmithbarigidad/Documents/
    - **Resolution**: Route short/chunked prefills (`len <= 16`) through ragged single-launch `paged_prefill_varlen_kernel`, and longer prefills (`len > 16`) through Tensor-Core `matmul` using physical `block_tables` assembled from `k_pool`/`v_pool`.
 
 ### 3.3 Critical Correctness Discovery: `nvcc` 12.8 PTX Shared-Memory Hoisting Bug (`af909fd`)
-When scaling from synthetic `head_dim=16` (`1` warp) tests to real Qwen3 `head_dim=128` (`4` warps, `BF16`), HTTP outputs corrupted and [paged_qwen3_bf16_head_dim_128_matches_reference_on_cuda](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/src/paged_candle_qwen3.rs) failed selectively on `paged_prefill_varlen_kernel` and `paged_decode_splitk_kernel`:
+When scaling from synthetic `head_dim=16` (`1` warp) tests to real Qwen3 `head_dim=128` (`4` warps, `BF16`), HTTP outputs corrupted and [paged_qwen3_bf16_head_dim_128_matches_reference_on_cuda](../crates/inference-executor/src/paged_candle_qwen3.rs) failed selectively on `paged_prefill_varlen_kernel` and `paged_decode_splitk_kernel`:
 1. **Trailing Barrier Fix (`27f33a4`)**: Added a second `__syncthreads()` at the end of `block_reduce_sum` so warp 0 cannot enter the next KV iteration and overwrite `shmem[0..num_warps]` before slower warps read the broadcast scalar.
 2. **`nvcc` 12.8 PTX Hoisting Root Cause (`af909fd`)**: Inspecting compiled PTX (`nvcc -O3 -arch=sm_86 -ptx`, `paged_prefill_varlen_kernel`) revealed that even with two `__syncthreads()`, `nvcc` hoisted the non-zero threads' read `const float res = shmem[0];` (`ld.shared.f32`) **before** `bar.sync 0` into the `@!p16` (`tid != 0`) path while thread `0` wrote `shmem[0] = total` right before `bar.sync 0`. Consequently, `tid == 0` matched FP32 CPU reference to `1.9e-8` (`gpu[0] == cpu[0]`) across all kernels while `tid >= 1` consumed warp 0's partial dot product (`max_abs_diff = 0.276`).
-3. **Fix & Argmax Tie Alignment**: Rewrote `block_reduce_sum` to take `volatile float* shmem`, reduce warp partials using warp-0 `__shfl_xor_sync`, write the block total into a disjoint slot `shmem[15]` (`volatile` blocks PTX load hoisting across `bar.sync`), added `t == kv_start` exact initialization in `online_softmax_kv_loop` (avoiding `--use_fast_math` `-INFINITY` subtraction), and aligned `sample_from_logits` lowest-index tie-breaking ([candle_qwen3.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-executor/src/candle_qwen3.rs#L373-L384)) with `batched_argmax_kernel`.
-4. **Verified Result**: `test_paged_kernels_bf16_hd128_direct` achieved **`0.000000` max_abs_diff** across `batched_rope_and_kv_write`, `paged_prefill_attention`, and `paged_decode_attention` (`splits=1` and `splits=8`) in `F32`, and **`0.000445`–`0.001951` max_abs_diff** in `BF16`. All **8/8 CUDA unit tests** ([cuda_exec_tests.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp13/cuda_exec_tests.txt)) and **6/6 `perf_regression` tests** ([perf_regression_cuda.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp13/perf_regression_cuda.txt)) passed on A40.
+3. **Fix & Argmax Tie Alignment**: Rewrote `block_reduce_sum` to take `volatile float* shmem`, reduce warp partials using warp-0 `__shfl_xor_sync`, write the block total into a disjoint slot `shmem[15]` (`volatile` blocks PTX load hoisting across `bar.sync`), added `t == kv_start` exact initialization in `online_softmax_kv_loop` (avoiding `--use_fast_math` `-INFINITY` subtraction), and aligned `sample_from_logits` lowest-index tie-breaking ([candle_qwen3.rs](../crates/inference-executor/src/candle_qwen3.rs#L373-L384)) with `batched_argmax_kernel`.
+4. **Verified Result**: `test_paged_kernels_bf16_hd128_direct` achieved **`0.000000` max_abs_diff** across `batched_rope_and_kv_write`, `paged_prefill_attention`, and `paged_decode_attention` (`splits=1` and `splits=8`) in `F32`, and **`0.000445`–`0.001951` max_abs_diff** in `BF16`. All **8/8 CUDA unit tests** ([cuda_exec_tests.txt](../results/runpod_a40_exp13/cuda_exec_tests.txt)) and **6/6 `perf_regression` tests** ([perf_regression_cuda.txt](../results/runpod_a40_exp13/perf_regression_cuda.txt)) passed on A40.
 
 ---
 

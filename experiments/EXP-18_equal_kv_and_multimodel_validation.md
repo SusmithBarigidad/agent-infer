@@ -2,7 +2,7 @@
 
 > **Hardware & Spend Disclosure**: Executed on physical **NVIDIA A40 48 GB** (`EU-SE-1`, CUDA `12.8`, RunPod Pod `7amvocjnygmrit`, `$0.59/hr`). Pod **terminated (`status 204`)** and verified clean (`pods=[]`, `networkVolumes=[]`, `globalVolumes=[]`). RunPod prepaid balance moved from `$4.0813` to **`$2.3334`** (`$1.7479` spend — Batch 1 finished cleanly at `19:06Z` for `~$0.29`, and the Pod stayed alive until our session resumed at `21:31Z`; therefore Batch 2 `0.6B`/`4B` scaling was intentionally skipped per our balance guard).  
 > **Code Fixes Tested**: Phase 7A (`DAG`-safe background starvation separation in `policy.rs` / `acaas_core.py` + `KVCacheManager.free()` block tagging in `acaas_scheduler.py`).  
-> **Analysis Script & Pareto Exports**: [analyze_exp18.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp18.py) · [results/runpod_a40_exp18/pareto/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp18/pareto/)
+> **Analysis Script & Pareto Exports**: [analyze_exp18.py](../scripts/analyze_exp18.py) · [results/runpod_a40_exp18/pareto/](../results/runpod_a40_exp18/pareto/)
 
 ---
 

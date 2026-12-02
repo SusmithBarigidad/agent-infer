@@ -4,7 +4,7 @@
 **Target Commit**: `494a6d8` + deterministic test fix `42da11f`  
 **Hardware**: RunPod Pod `o5t01w3ymywmu5` (`EU-SE-1`, `NVIDIA A40 48 GB` [46,068 MiB VRAM, CC `8.6`], CUDA `12.8`)  
 **Total Session Spend (`EXP-11` + `EXP-12` Combined)**: **$0.5894 USD** (`$8.3150 -> $7.7256` remaining; Pod terminated immediately after artifact retrieval and verified `list-pods == []`, `list-network-volumes == []`, `list-global-volumes == []`)  
-**Raw Artifacts**: [results/runpod_a40_exp12/](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/) and analysis script [scripts/analyze_exp11_exp12.py](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/scripts/analyze_exp11_exp12.py)
+**Raw Artifacts**: [results/runpod_a40_exp12/](../results/runpod_a40_exp12/) and analysis script [scripts/analyze_exp11_exp12.py](../scripts/analyze_exp11_exp12.py)
 
 > **Validation Scope**: Physical NVIDIA A40 CUDA measurements on downloaded `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-8B` (`BF16`) safetensors weights with real BPE `tokenizer.json`, `--backend paged-candle --max-batch-size 64 --overlap`. Includes a dedicated multi-chunk in-flight coalescing experiment (`--max-prefill-tokens 512`, Coalescing ON vs. OFF) and a constrained KV pool stress experiment (`--kv-blocks 512`, exercising physical eviction and preemption).
 
@@ -12,11 +12,11 @@
 
 ## 1. Phase 2 Engineering Changes Evaluated
 
-1. **Explicit Leader-Follower Prefix Lifecycle ([coalescing.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-scheduler/src/coalescing.rs), [scheduler.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-scheduler/src/scheduler.rs))**:
+1. **Explicit Leader-Follower Prefix Lifecycle ([coalescing.rs](../crates/inference-scheduler/src/coalescing.rs), [scheduler.rs](../crates/inference-scheduler/src/scheduler.rs))**:
    - Introduced `PrefixFailureReason { LeaderCancelled, LeaderPreempted, LeaderErrored }` and explicit `SharedPrefixState`:
      - `Reserved` -> `Computing { computed_tokens, target_tokens }` -> `Ready { ready_tokens, radix_handle }` -> `Failed { reason }` | `Evicted`.
    - Followers only transition from waiting into radix lookup / GPU execution after leader KV writes commit and visibility reaches `Ready`.
-   - Added progress-aware starvation guard (`tick_and_release_expired`), cancellation pin-cleanup preventing `temp_checkpoint_pins` leaks, and `on_step_failed` integration in [engine.rs](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/crates/inference-scheduler/src/engine.rs) for both sync and `--overlap` loops.
+   - Added progress-aware starvation guard (`tick_and_release_expired`), cancellation pin-cleanup preventing `temp_checkpoint_pins` leaks, and `on_step_failed` integration in [engine.rs](../crates/inference-scheduler/src/engine.rs) for both sync and `--overlap` loops.
 2. **Release-Mode Overlap Determinism Fix (`42da11f`)**:
    - Initial Phase 2 testing on A40 revealed `overlap_execution_followers_wait_for_gpu_commit_visibility` was timing-sensitive under `--release` (`1` vs `7` followers coalesced because unthrottled simulated prefill completed before loop iteration 2 submitted). Wrapped the unit-test executor in `DelayedFirstPrefillExecutor` (40 ms first-prefill delay inside `mod tests`), yielding `5/5` deterministic `--release` passes.
 
@@ -24,8 +24,8 @@
 
 ## 2. Test Verification Results (`EXP-12`, Physical A40)
 
-- `cargo test --release -p inference-scheduler` ([rust_tests_phase2.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/rust_tests_phase2.txt)): **11 passed; 0 failed** in `0.05s` (including `explicit_prefix_lifecycle_transitions_and_stall_expiry`, `stress_c32_c64_c128_burst_coalescing_zero_redundant_prefill`, `multi_failover_leader_cancellation_chain_preserves_coalescing`, `tight_kv_memory_pressure_eviction_and_preemption_stress`, and `overlap_execution_followers_wait_for_gpu_commit_visibility`).
-- `cargo test --release -p inference-bench --test perf_regression --features cuda -- --nocapture` ([perf_regression_cuda.txt](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/perf_regression_cuda.txt)): **6 passed; 0 failed** in `0.91s`.
+- `cargo test --release -p inference-scheduler` ([rust_tests_phase2.txt](../results/runpod_a40_exp12/rust_tests_phase2.txt)): **11 passed; 0 failed** in `0.05s` (including `explicit_prefix_lifecycle_transitions_and_stall_expiry`, `stress_c32_c64_c128_burst_coalescing_zero_redundant_prefill`, `multi_failover_leader_cancellation_chain_preserves_coalescing`, `tight_kv_memory_pressure_eviction_and_preemption_stress`, and `overlap_execution_followers_wait_for_gpu_commit_visibility`).
+- `cargo test --release -p inference-bench --test perf_regression --features cuda -- --nocapture` ([perf_regression_cuda.txt](../results/runpod_a40_exp12/perf_regression_cuda.txt)): **6 passed; 0 failed** in `0.91s`.
 
 ---
 
@@ -45,14 +45,14 @@ At `--max-prefill-tokens 2048` (`EXP-11`/`EXP-12 full`), the 1,520-token shared 
 | `shared_prefix_burst_c32` | Coalesce **ON** | 20,873.4 | **1,001.8 / 1,738.8** | **2,422** | **`31` / `47,120`** | **`0`** | `0 / 0` |
 | `parallel_subagents_c32` | Coalesce **OFF** | 20,729.2 | 1,187.6 / 1,676.2 | 2,892 | `0` / `0` | **960** | `0 / 0` |
 | `parallel_subagents_c32` | Coalesce **ON** | **20,682.8** | **663.3 / 1,172.5** | **1,932** | **`31` / `30,256`** | **`0`** | `0 / 0` |
-| **Aggregate (`suite=workloads`)** | **OFF** ([stats](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/stats_8b_chunk512_coalesce_off.json)) | — | `sched P50 = 47 µs` | 26,837 | `0` / `0` | **4,944** | `0 / 0` |
-| **Aggregate (`suite=workloads`)** | **ON** ([stats](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/stats_8b_chunk512_coalesce_on.json)) | — | `sched P50 = 47 µs` | **21,892** | **`92` / `114,816`** | **`0`** | **`0 / 0`** |
+| **Aggregate (`suite=workloads`)** | **OFF** ([stats](../results/runpod_a40_exp12/stats_8b_chunk512_coalesce_off.json)) | — | `sched P50 = 47 µs` | 26,837 | `0` / `0` | **4,944** | `0 / 0` |
+| **Aggregate (`suite=workloads`)** | **ON** ([stats](../results/runpod_a40_exp12/stats_8b_chunk512_coalesce_on.json)) | — | `sched P50 = 47 µs` | **21,892** | **`92` / `114,816`** | **`0`** | **`0 / 0`** |
 
 **Physical Proof**: Under chunked prefill (`512` tok/step), Phase 2 coalescing eliminates **100% of redundant prefill (`4,944 -> 0` tokens)**, avoids **114,816 tokens** across **92** coalesced follower attachments with **0 failed attempts**, and cuts burst TTFT P50 by **39–44%** and P99 by **2.06x–2.17x** (`shared_prefix_burst_c16/c32`). Note honestly that on `shared_prefix_burst_c32` Coalesce ON (`20,873.4 ms`) had higher wall-time than Coalesce OFF (`17,583.6 ms`) because all 31 followers decoded concurrently at full batch size once the leader finished (`TPOT P50 617.3 ms` vs `568.5 ms`), underscoring our Phase 4 research goal: unconditional coalescing trades follower batching/staggering for prefill savings and should be cost-aware.
 
 ### 3.2 Constrained KV Pool Stress (`--kv-blocks 512 --max-prefill-tokens 512`, `Qwen3-8B`)
 
-Artifact: [agent_infer_qwen3_8b_tight_kv512.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/agent_infer_qwen3_8b_tight_kv512.json), [stats_8b_tight_kv512.json](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/results/runpod_a40_exp12/stats_8b_tight_kv512.json).
+Artifact: [agent_infer_qwen3_8b_tight_kv512.json](../results/runpod_a40_exp12/agent_infer_qwen3_8b_tight_kv512.json), [stats_8b_tight_kv512.json](../results/runpod_a40_exp12/stats_8b_tight_kv512.json).
 
 - **100% Request Completion Under Memory Exhaustion**: Every request across all 6 workloads completed (`16/16`, `16/16`, `32/32`, `32/32`, `14/14`, `24/24`) with zero deadlocks, zero panics, zero leaked KV pins (`pinned_blocks = 0` at idle), and `sched P50 = 52 µs` (`P99 = 437 µs`).
 - **Physical Eviction & Preemption Telemetry**:

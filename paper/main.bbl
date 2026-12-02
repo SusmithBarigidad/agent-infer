@@ -1,0 +1,89 @@
+\begin{thebibliography}{12}
+
+\bibitem[Agrawal et~al.(2024)]{agrawal2024sarathi}
+Amey Agrawal, Nitin Kedia, Ashish Panwar, Jayashree Mohan, Nipun Kwatra,
+  Bhargav~S. Gulavani, Alexey Tumanov, and Ramachandran Ramjee. 2024.
+\newblock Taming Throughput-Latency Tradeoff in LLM Inference with
+  Sarathi-Serve.
+\newblock In \emph{18th USENIX Symposium on Operating Systems Design and
+  Implementation (OSDI)}. arXiv:2403.02310.
+
+\bibitem[Jimenez et~al.(2024)]{jimenez2024swebench}
+Carlos~E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir
+  Press, and Karthik Narasimhan. 2024.
+\newblock SWE-bench: Can Language Models Resolve Real-World GitHub Issues?
+\newblock In \emph{International Conference on Learning Representations (ICLR)}.
+
+\bibitem[Juravsky et~al.(2024)]{juravsky2024hydragen}
+Jordan Juravsky, Bradley Brown, Ryan Ehrlich, Daniel~Y. Fu, Christopher
+  R{\'e}, and Azalia Mirhoseini. 2024.
+\newblock Hydragen: High-Throughput LLM Inference with Shared Prefixes.
+\newblock \emph{arXiv preprint arXiv:2402.05099}.
+
+\bibitem[Kwon et~al.(2023)]{kwon2023pagedattention}
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody~Hao Yu,
+  Joseph~E. Gonzalez, Hao Zhang, and Ion Stoica. 2023.
+\newblock Efficient Memory Management for Large Language Model Serving with
+  PagedAttention.
+\newblock In \emph{Proceedings of the ACM SIGOPS 29th Symposium on Operating
+  Systems Principles (SOSP)}.
+
+\bibitem[Li et~al.(2025)]{continuum2025}
+Hanchen Li, Runyuan He, Qiuyang Mang, Qizheng Zhang, Huanzhi Mao, Xiaokun
+  Chen, Hangrui Zhou, Huanchen Zhang, Alvin Cheung, Joseph~E. Gonzalez, and Ion
+  Stoica. 2025.
+\newblock Continuum: Efficient and Robust Multi-Turn LLM Agent Scheduling with
+  KV Cache Time-to-Live.
+\newblock \emph{arXiv preprint arXiv:2511.02230}.
+
+\bibitem[Lin et~al.(2024)]{lin2024parrot}
+Chaofan Lin, Zhenhua Han, Chengruidong Zhang, Yuqing Yang, Fan Yang, Chen Chen,
+  and Lili Qiu. 2024.
+\newblock Parrot: Efficient Serving of LLM-based Applications with Semantic
+  Variables.
+\newblock In \emph{18th USENIX Symposium on Operating Systems Design and
+  Implementation (OSDI)}. arXiv:2405.19888.
+
+\bibitem[Luo et~al.(2025)]{autellix2025}
+Michael Luo, Xiaoxiang Shi, Colin Cai, Tianjun Zhang, Justin Wong, Yichuan
+  Wang, Chi Wang, Yanping Huang, Zhifeng Chen, Joseph~E. Gonzalez, and Ion
+  Stoica. 2025.
+\newblock Autellix: An Efficient Serving Engine for LLM Agents as General
+  Programs.
+\newblock \emph{arXiv preprint arXiv:2502.13965}.
+
+\bibitem[Ni et~al.(2026)]{topas2026}
+Hongqiu Ni, Han Tian, Chi Zhang, Guopeng Li, and Haisheng Tan. 2026.
+\newblock TOPAS: Workflow-Aware Prefix-State Scheduling for Multi-Agent LLM
+  Serving.
+\newblock \emph{arXiv preprint arXiv:2608.25523}.
+
+\bibitem[Pan et~al.(2025)]{kvflow2025}
+Zaifeng Pan, Ajjkumar Patel, Zhengding Hu, Yipeng Shen, Yue Guan, Wan-Lu Li,
+  Lianhui Qin, Yida Wang, and Yufei Ding. 2025.
+\newblock KVFlow: Efficient Prefix Caching for Accelerating LLM-Based
+  Multi-Agent Workflows.
+\newblock \emph{arXiv preprint arXiv:2507.07400}.
+
+\bibitem[Zhang et~al.(2026)]{cachescout2026}
+Rui Zhang, Chaeeun Kim, Shaoting Feng, Kuntai Du, Yuhan Liu, Yi Zhong,
+  Cheng-Wei Ching, Junchen Jiang, and Liting Hu. 2026.
+\newblock Learning Agent Execution for KV-Cache Management in Agentic Serving.
+\newblock \emph{arXiv preprint arXiv:2608.14624}.
+
+\bibitem[Zheng et~al.(2024a)]{zheng2024batchllm}
+Zhen Zheng, Xin Ji, Taosong Fang, Fanghao Zhou, Chuanjie Liu, and Gang Peng.
+  2024a.
+\newblock BatchLLM: Optimizing Large Batched LLM Inference with Global Prefix
+  Sharing and Throughput-Oriented Scheduling.
+\newblock \emph{arXiv preprint arXiv:2412.03594}.
+
+\bibitem[Zheng et~al.(2024b)]{zheng2024sglang}
+Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyi Sun, Jeff Huang, Cody~Hao
+  Yu, Shiyi Cao, Christos Kozyrakis, Ion Stoica, Joseph~E. Gonzalez, Clark
+  Barrett, and Ying Sheng. 2024b.
+\newblock SGLang: Efficient Execution of Structured Language Model Programs.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
+  arXiv:2312.07104.
+
+\end{thebibliography}

@@ -1,6 +1,6 @@
 # Literature Review & Prior-Art Positioning
 
-Before claiming novelty for any mechanism in `agent-infer`, we review verified existing research and production inference engines across prefix caching, batch/kernel sharing, chunked prefill, and agentic DAG scheduling. See [NOVELTY_MATRIX.md](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/NOVELTY_MATRIX.md) for the structured prior-art vs. novelty classification grounded in `EXP-06`–`EXP-10`.
+Before claiming novelty for any mechanism in `agent-infer`, we review verified existing research and production inference engines across prefix caching, batch/kernel sharing, chunked prefill, and agentic DAG scheduling. See [NOVELTY_MATRIX.md](NOVELTY_MATRIX.md) for the structured prior-art vs. novelty classification grounded in `EXP-06`–`EXP-10`.
 
 ---
 
@@ -41,7 +41,7 @@ Before claiming novelty for any mechanism in `agent-infer`, we review verified e
 
 We do **not** claim to have invented radix trees (SGLang), paged KV blocks (vLLM), stall-free chunked prefill (Sarathi-Serve), DAG-aware LLM scheduling (Parrot/Autellix), workflow eviction/TTL (KVFlow/Continuum/TOPAS/CacheScout), or single-flight coalescing.
 
-Our concrete engineering and research goals—evaluated empirically in [EXP-06](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-06_inflight_prefix_coalescing.md)–[EXP-10](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/experiments/EXP-10_a40_cuda_validation_and_comparison.md) and classified in [NOVELTY_MATRIX.md](file:///Users/susmithbarigidad/Documents/Rust%20Native%20Agent%20Aware%20LLM/NOVELTY_MATRIX.md)—are:
+Our concrete engineering and research goals—evaluated empirically in [EXP-06](experiments/EXP-06_inflight_prefix_coalescing.md)–[EXP-10](experiments/EXP-10_a40_cuda_validation_and_comparison.md) and classified in [NOVELTY_MATRIX.md](NOVELTY_MATRIX.md)—are:
 1. **Stateful Online In-Flight Prefix Coalescing (`Reserved -> Computing -> Ready -> Failed/Evicted`)**: Dynamically attaching concurrent partial-prefix arrivals to a single leader under strict `CacheNamespaceKey` isolation, checkpointing KV blocks as the shared prefix completes, and handling leader cancellation/preemption failover.
 2. **Hardware-Calibrated Cost-Aware Agent Scheduling**: Replacing uncalibrated heuristics with an interpretable latency/throughput cost model verified on real GPU backends rather than simulated delays alone.
 3. **Engine-Agnostic Validation**: Demonstrating scheduling gains independently of Rust vs. Python control-plane overhead by integrating and benchmarking against an optimized production backend (Phase 5).

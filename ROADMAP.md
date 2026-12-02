@@ -4,7 +4,7 @@
 
 | Phase | Scope | Status | Verification |
 |---|---|---|---|
-| **Phase 1** | Upstream repo analysis (`sglang`, `vllm`, `mistral.rs`, `candle`, `flashinfer`), empirical Python CPU profiling, bottleneck documentation | **Complete** | [BOTTLENECK_ANALYSIS.md](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/BOTTLENECK_ANALYSIS.md), [profile_python_vs_rust.py](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/scripts/profile_python_vs_rust.py) |
+| **Phase 1** | Upstream repo analysis (`sglang`, `vllm`, `mistral.rs`, `candle`, `flashinfer`), empirical Python CPU profiling, bottleneck documentation | **Complete** | [BOTTLENECK_ANALYSIS.md](BOTTLENECK_ANALYSIS.md), [profile_python_vs_rust.py](scripts/profile_python_vs_rust.py) |
 | **Phase 2** | Hardware-agnostic 9-crate workspace, Axum OpenAI HTTP/SSE server, `ContinuousBatchScheduler`, `SimulatedGpuExecutor` & `CandleExecutor`, Criterion microbenchmarks | **Complete** | `cargo test --workspace`, live HTTP benchmark (`7,617 RPS` at C=32) |
 | **Phase 3** | O(1) `BlockPool`, namespace-isolated Arena `RadixCache`, `PagedBlockTable` CoW, adaptive chunked prefill, Apple Metal Qwen3 execution validation | **Complete** | `metal_qwen3_matches_cpu_within_tolerance` (`3.58e-7` diff) |
 | **Phase 4** | `AgentDagManager` (cycle check, dependency gating, critical-path DP), predictive branch retention, `CacheAwareRouter`, 16-workload generator & ablations | **Complete** | `coding_agent_discovery` (`90.0%` prefix hit), `ablation` suite |

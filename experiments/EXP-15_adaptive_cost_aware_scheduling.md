@@ -3,17 +3,17 @@
 **Date**: 2026-11-29  
 **Commit Baseline (prior)**: `21d34a0` (Phases 0–3 complete)  
 **Hardware / Environment Boundary**:
-- **Primary Evaluation (`EXP-15` Parts A–D)**: Deterministic `VirtualClock` discrete-event simulator (`GpuProfile::A40_48GB_CALIBRATED`) calibrated via OLS against our physical NVIDIA A40 (48 GB, `BF16`, Stage-4 CUDA graphs) measurements from [EXP-14](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/experiments/EXP-14_cuda_graphs_and_engine_comparison.md). **RunPod GPU spend during Phase 4: `$0.00`** (balance preserved at `$6.9250` for Phase 5/6).
+- **Primary Evaluation (`EXP-15` Parts A–D)**: Deterministic `VirtualClock` discrete-event simulator (`GpuProfile::A40_48GB_CALIBRATED`) calibrated via OLS against our physical NVIDIA A40 (48 GB, `BF16`, Stage-4 CUDA graphs) measurements from [EXP-14](EXP-14_cuda_graphs_and_engine_comparison.md). **RunPod GPU spend during Phase 4: `$0.00`** (balance preserved at `$6.9250` for Phase 5/6).
 - **Local Real-Tensor Validation (`EXP-15` Part E)**: Physical CPU (`arm64` Apple M3 Pro) `PagedCandleQwen3Executor` (`TinyTest` deterministic weights) running through `ContinuousBatchScheduler` end-to-end.
-- **Raw Data & Analysis**: [results/exp15_acaas/](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/results/exp15_acaas/) · [analyze_exp15.py](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/scripts/analyze_exp15.py) · [phase4.rs](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/crates/inference-bench/src/phase4.rs)
+- **Raw Data & Analysis**: [results/exp15_acaas/](../results/exp15_acaas/) · [analyze_exp15.py](../scripts/analyze_exp15.py) · [phase4.rs](../crates/inference-bench/src/phase4.rs)
 
 ---
 
 ## 1. Architecture & Mathematical Formulation (`ACAAS`)
 
 To avoid coupling the Phase 4 scheduler to Rust-specific tensor execution (preparing cleanly for **Phase 5** vLLM / SGLang integration), all cost modeling and decision logic reside in two pure-data modules:
-- [cost_model.rs](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/crates/inference-scheduler/src/cost_model.rs) (`HardwareCostModel`)
-- [policy.rs](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/crates/inference-scheduler/src/policy.rs) (`SchedulingPolicy`, `SchedulingAction`, `AcaasConfig`, `AcaasDecisionEngine`)
+- [cost_model.rs](../crates/inference-scheduler/src/cost_model.rs) (`HardwareCostModel`)
+- [policy.rs](../crates/inference-scheduler/src/policy.rs) (`SchedulingPolicy`, `SchedulingAction`, `AcaasConfig`, `AcaasDecisionEngine`)
 
 ### 1.1 Hardware Latency Model & Online Calibration
 Using physical NVIDIA A40 `EXP-14` Stage-4 pure-decode and prefill slopes (`s = calibration_scale` initialized to `1.0`, adapted online via bounded EWMA `alpha = 0.12`, clamped `[0.35, 3.0]` over non-zero steps):
@@ -44,7 +44,7 @@ Standard OpenAI requests without `agent_metadata` or `X-*` headers (`has_agent_h
 
 ## 2. Simulator Calibration Verification Against Physical NVIDIA A40 (`EXP-14`)
 
-> All actual physical columns below come verbatim from [exp14_8b_cuda_graphs_full.json](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/results/runpod_a40_exp14/exp14_8b_cuda_graphs_full.json) and [exp14_06b_cuda_graphs_full.json](file:///Users/susmithbarigidad/Documents/Rust Native Agent Aware LLM/results/runpod_a40_exp14/exp14_06b_cuda_graphs_full.json).
+> All actual physical columns below come verbatim from [exp14_8b_cuda_graphs_full.json](../results/runpod_a40_exp14/exp14_8b_cuda_graphs_full.json) and [exp14_06b_cuda_graphs_full.json](../results/runpod_a40_exp14/exp14_06b_cuda_graphs_full.json).
 
 **Overall Calibration MAPE (`16` workloads across `Qwen3-8B` + `Qwen3-0.6B`)**:
 - **TPOT P50 MAPE**: **`17.88%`** (`0.0%–11.2%` across all 10 `cold_c1..c64` regimes)

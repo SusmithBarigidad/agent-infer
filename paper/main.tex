@@ -1,6 +1,6 @@
-\documentclass[sigplan,10pt]{acmart}
+\documentclass[sigplan,10pt,nonacm]{acmart}
 
-% Review/preprint formatting per EuroMLSys ACM SIGPLAN 6-page guidelines
+% Preprint (arXiv nonacm) & EuroMLSys 6-page layout
 \settopmatter{printacmref=false,printfolios=true}
 \renewcommand\footnotetextcopyrightpermission[1]{}
 \setcopyright{none}
@@ -23,7 +23,7 @@
   \institution{agent-infer Open-Source Contributors}
   \country{USA}
 }
-\email{maintainers@agent-infer.org}
+\email{https://github.com/SusmithBarigidad/agent-infer}
 
 \begin{abstract}
 Agentic LLM workloads interleave latency-sensitive interactive reasoning turns with long-context background synthesis and multi-step tool-use directed acyclic graphs (DAGs). Request-level admission proxies cannot bound intra-step time-per-output-token (TPOT) interference once multi-kilotoken background prefills enter the serving engine, while fixed-chunk continuous batchers either suffer TPOT tail spikes under large chunks or sacrifice throughput and queue capacity under static small chunks. We present \textbf{Adaptive Cost-Aware Agent Scheduling (ACAAS)} and its zero-fork \texttt{vLLM V1} plugin, \texttt{vllm-acaas} (\texttt{AcaasV1Scheduler}), alongside a 9-crate Rust/CUDA reference runtime (\texttt{agent-infer}). ACAAS pairs online calibrated step-latency modeling with dynamic TPOT-SLO prefill step-budget narrowing, DAG-safe starvation separation, optional \texttt{KVCacheManager.free()} TTL retention, and smooth KV-pressure-aware cap relaxation under tight memory budgets.
@@ -307,9 +307,9 @@ We demonstrated that step-level TPOT prefill capping inside an unmodified \textt
 \clearpage
 \appendix
 \section{Artifact Reproduction and Calibration Parameters}
-Every figure and table in this paper traces directly to Apache-2.0 scripts and raw JSON logs in the repository:
+Every figure and table in this paper traces directly to Apache-2.0 scripts and raw JSON logs in \url{https://github.com/SusmithBarigidad/agent-infer}:
 \begin{itemize}
-  \item \textbf{Core Rust & Plugin Verification:} \texttt{cargo test --workspace} (52 tests) and \texttt{python3 -m unittest discover -s integrations/vllm\_acaas -p "test\_*.py" -v} (12 cross-language and scheduler hook tests).
+  \item \textbf{Core Rust & Plugin Verification:} \texttt{cargo test --workspace} (53 tests) and \texttt{python3 -m unittest discover -s integrations/vllm\_acaas -p "test\_*.py" -v} (12 cross-language and scheduler hook tests).
   \item \textbf{Analysis & Pareto Regeneration:} \texttt{scripts/analyze\_exp13\_exp14.py}, \texttt{analyze\_exp16.py}, \texttt{analyze\_exp17.py}, \texttt{analyze\_exp18.py}, and \texttt{analyze\_exp19.py}.
 \end{itemize}
 

@@ -18,6 +18,11 @@ dependencies = []
 [project.optional-dependencies]
 vllm = ["vllm>=0.16.0"]
 
+[project.urls]
+Homepage = "https://github.com/SusmithBarigidad/agent-infer"
+Repository = "https://github.com/SusmithBarigidad/agent-infer"
+Issues = "https://github.com/SusmithBarigidad/agent-infer/issues"
+
 [tool.setuptools]
 package-dir = { "vllm_acaas" = "." }
 packages = ["vllm_acaas"]
