@@ -99,7 +99,7 @@ Tight TPOT caps keep incomplete prefills in \texttt{running}, occupying KV block
 \begin{equation}
   \tilde{T}_{\text{cap}} = \max\!\left(T_{\text{cap}},\, \left\lfloor (1 - \lambda) T_{\text{cap}} + \lambda \, T_{\text{ceil}}(\rho_{\text{eff}}) \right\rfloor\right), \label{eq:relax}
 \end{equation}
-where $\lambda = \operatorname{clamp}\!\left(\frac{\rho_{\text{eff}} - 0.40}{0.40},\, 0, 1\right)$, and $T_{\text{ceil}}$ equals $\min(B_{\text{full}}, \max(B_{\text{full}}/2,\allowbreak 512))$ for $\rho_{\text{eff}} < 0.90$ and $B_{\text{full}}$ for $\rho_{\text{eff}} \ge 0.90$. Algorithm~\ref{alg:step} summarizes one scheduler step.
+where $\lambda = \operatorname{clamp}\!\left(\frac{\rho_{\text{eff}} - 0.40}{0.40},\, 0, 1\right)$, and $T_{\text{ceil}}$ equals $\min(B_{\text{full}}, \allowbreak \max(B_{\text{full}}/2, 512))$ for $\rho_{\text{eff}} < 0.90$ and $B_{\text{full}}$ for $\rho_{\text{eff}} \ge 0.90$. Algorithm~\ref{alg:step} summarizes one scheduler step.
 
 \begin{algorithm}[t]
 \caption{In-Engine \texttt{AcaasV1Scheduler} Step}
@@ -121,10 +121,10 @@ On \texttt{update\_from\_output}, update scale $s$ using actual scheduled tokens
 \end{algorithm}
 
 \paragraph{DAG-Safe Starvation and Lifecycle KV TTL}
-In \texttt{ACAAS v2/v3}, we separate urgent starvation from low-priority background aging ($+12.0$ vs.\ $+100.0$) so background traffic cannot leapfrog active agent DAG nodes. For optional tool-pause KV TTL (\texttt{ACAAS\_ENABLE\_KV\_TTL=1}), wrapping only \texttt{finish\_requests()} in \texttt{vLLM V1} yields zero block tags because \texttt{vLLM} deallocates KV blocks beforehand in \texttt{KVCacheManager.\allowbreak{}free(request)}. Wrapping \texttt{mgr.free()} tags blocks prior to release while honoring a pressure cutoff (0.90) before deferring eviction.
+In \texttt{ACAAS v2/v3}, we separate urgent starvation from low-priority background aging ($+12.0$ vs.\ $+100.0$) so background traffic cannot leapfrog active agent DAG nodes. For optional tool-pause KV TTL (\texttt{ACAAS\_ENABLE\_KV\_TTL=1}), wrapping only \texttt{finish\_requests()} in \texttt{vLLM V1} yields zero block tags because \texttt{vLLM} deallocates KV blocks beforehand in \texttt{KVCache\allowbreak{}Manager.\allowbreak{}free()}. Wrapping \texttt{mgr.free()} tags blocks prior to release while honoring a pressure cutoff (0.90) before deferring eviction.
 
 \section{Experimental Setup}
-All physical evaluations ran on an \textbf{NVIDIA A40 (48\,GB VRAM, CUDA 12.8, PyTorch 2.8.0)} serving \texttt{Qwen/Qwen3-8B} and \texttt{Qwen/Qwen3-4B} (\texttt{BF16}, \texttt{max-model-len 4096}, chunk size \texttt{2048} unless noted) using unmodified \texttt{vLLM 0.34.0} and \texttt{SGLang 0.5.9}. Policies were frozen prior to evaluation without held-out tuning. All latencies measure from original client request submission (including proxy queues). Mixed workloads combine 40\% interactive requests (strict SLO: $\text{TTFT} \le 600$\,ms, $\text{TPOT} \le 45$\,ms; standard SLO: $1000/65$\,ms), 30\% 2-turn SWE-bench tool-pause agent requests ($\text{TTFT} \le 1000$\,ms, $\text{TPOT} \le 60$\,ms), and 30\% long cold background prefills ($\text{E2E} \le 8000$\,ms) alongside contended asymmetric DAGs and three-turn tight-KV tool-pause traces (\texttt{benchmark\_\allowbreak{}phase6.py}). Each configuration runs 3 independent repetitions ($\pm$95\% Student-$t$ CIs) plus 5 greedy (\texttt{temperature=0.0}) parity prompts.
+All physical evaluations ran on an \textbf{NVIDIA A40 (48\,GB VRAM, CUDA 12.8, PyTorch 2.8.0)} serving \texttt{Qwen/Qwen3-8B} and \texttt{Qwen/Qwen3-4B} (\texttt{BF16}, \texttt{max-model-len 4096}, chunk size \texttt{2048} unless noted) using unmodified \texttt{vLLM 0.34.0} and \texttt{SGLang 0.5.9}. Policies were frozen prior to evaluation without held-out tuning. All latencies measure from original client request submission (including proxy queues). Mixed workloads combine 40\% interactive requests (strict SLO: $\text{TTFT} \le 600$\,ms, $\text{TPOT} \le 45$\,ms; standard SLO: $1000/65$\,ms), 30\% 2-turn SWE-bench tool-pause agent requests ($\text{TTFT} \le 1000$\,ms, $\text{TPOT} \le 60$\,ms), and 30\% long cold background prefills ($\text{E2E} \le 8000$\,ms) alongside contended asymmetric DAGs and three-turn tight-KV traces (\texttt{benchmark\_phase6.py}). Each configuration runs 3 independent repetitions ($\pm$95\% Student-$t$ CIs) plus 5 greedy (\texttt{temperature=0.0}) parity prompts.
 
 \section{Evaluation}
 
@@ -308,10 +308,13 @@ We demonstrated that step-level TPOT prefill capping inside an unmodified \textt
 \clearpage
 \appendix
 \section{Artifact Reproduction and Calibration Parameters}
-Every figure and table in this paper traces directly to Apache-2.0 scripts and raw JSON logs in \url{https://github.com/SusmithBarigidad/agent-infer}:
+Every figure and table in this paper traces directly to Apache-2.0 scripts and raw JSON logs in our public repository:
+\begin{center}
+\small\url{https://github.com/SusmithBarigidad/agent-infer}
+\end{center}
 \begin{itemize}
-  \item \textbf{Core Rust \& Plugin Verification:} \texttt{cargo test {-}{-}workspace} (53 tests) and \texttt{python3 -m unittest discover -s integrations/\allowbreak{}vllm\_acaas -p "test\_*.py" -v} (12 cross-language and scheduler hook tests).
-  \item \textbf{Analysis \& Pareto Regeneration:} \texttt{scripts/\allowbreak{}analyze\_\allowbreak{}exp13\_\allowbreak{}exp14.py}, \texttt{analyze\_\allowbreak{}exp16.py}, \texttt{analyze\_\allowbreak{}exp17.py}, \texttt{analyze\_\allowbreak{}exp18.py}, and \texttt{analyze\_\allowbreak{}exp19.py}.
+  \item \textbf{Core Verification:} \texttt{cargo test {-}{-}workspace} (53 tests) and \texttt{python3 -m unittest discover -s integrations/\allowbreak{}vllm\_acaas -p "test\_*.py" -v} (12 cross-language and scheduler hook tests).
+  \item \textbf{Analysis \& Pareto:} \texttt{scripts/\allowbreak{}analyze\_\allowbreak{}exp13\_\allowbreak{}exp14.py} and \texttt{analyze\_\allowbreak{}exp16.py}--\texttt{analyze\_\allowbreak{}exp19.py}.
 \end{itemize}
 
 Table~\ref{tab:calib} lists the exact calibrated cost-model parameters used across \texttt{EXP-15}--\texttt{EXP-19} ($t_{\text{pref\_base}}$, $c_{\text{tok}}$, $t_{\text{dec\_base}}$, $c_{\text{seq}}$, $c_{\text{kv}}$, bounded EWMA $\alpha=0.12$, $\gamma_{\text{slo}}=0.90$, $\rho_{\text{start}}=0.40$, $\rho_{\text{full}}=0.80$).
