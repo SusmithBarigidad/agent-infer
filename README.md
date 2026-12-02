@@ -1,7 +1,6 @@
 # `agent-infer` & `vllm-acaas`: Adaptive Cost-Aware Scheduling for Mixed-SLO Agentic LLM Serving
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![CI](https://github.com/SusmithBarigidad/agent-infer/actions/workflows/ci.yml/badge.svg)](https://github.com/SusmithBarigidad/agent-infer/actions/workflows/ci.yml)
 
 **`agent-infer`** combines a **9-crate Rust continuous-batching LLM runtime + CUDA/Metal paged-attention backend** with **`vllm-acaas`**, a zero-fork `--scheduler-cls` plugin for unmodified **vLLM V1 (`0.34.0`)** implementing **Adaptive Cost-Aware Agent Scheduling (`ACAAS`)**.
 
@@ -125,6 +124,7 @@ paper/                     # EuroMLSys ACM SIGPLAN LaTeX paper + flat arXiv uplo
 experiments/               # Chronological verified experiment reports (EXP-06 .. EXP-19)
 results/                   # Raw JSONs, server logs, Nsight profiles, Pareto CSVs/SVGs
 scripts/                   # Physical GPU benchmark runners & analysis scripts
+docs/ci_workflow.yml       # Ready-to-enable GitHub Actions CI workflow (copy to .github/workflows/ci.yml)
 ```
 
 ---
