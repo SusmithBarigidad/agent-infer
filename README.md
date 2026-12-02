@@ -12,6 +12,14 @@ Across controlled physical **NVIDIA A40 (48 GB)** evaluations against tuned `vLL
 
 ---
 
+## Key A40 Benchmark Curves (`Qwen/Qwen3-8B`, 3 Reps)
+
+![EXP-17 Strict SLO Goodput vs Arrival Rate](results/runpod_a40_exp17/pareto/pareto_goodput_vs_lambda.svg)
+
+![EXP-18 vs EXP-19 Equal-16k KV Relaxation Trade-off](results/runpod_a40_exp19/pareto/exp19_8b_16k_kvrelax_comparison.svg)
+
+---
+
 ## How to Use
 
 ### Option 1: Zero-Fork `vllm-acaas` Plugin on Unmodified vLLM V1
