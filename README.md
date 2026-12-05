@@ -1,6 +1,7 @@
 # `agent-infer` & `vllm-acaas`: Adaptive Cost-Aware Scheduling for Mixed-SLO Agentic LLM Serving
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24853157.svg)](https://doi.org/10.5281/zenodo.24853157)
 
 **`agent-infer`** combines a **9-crate Rust continuous-batching LLM runtime + CUDA/Metal paged-attention backend** with **`vllm-acaas`**, a zero-fork `--scheduler-cls` plugin for unmodified **vLLM V1 (`0.34.0`)** implementing **Adaptive Cost-Aware Agent Scheduling (`ACAAS`)**.
 
@@ -166,6 +167,9 @@ docs/ci_workflow.yml       # Ready-to-enable GitHub Actions CI workflow (copy to
   title={Adaptive Cost-Aware Scheduling and In-Engine Step-Level TPOT Isolation for Mixed-SLO Agentic LLM Serving},
   author={Susmith Barigidad},
   year={2026},
-  howpublished={\url{https://github.com/SusmithBarigidad/agent-infer}}
+  month={dec},
+  publisher={Zenodo},
+  doi={10.5281/zenodo.24853157},
+  url={https://doi.org/10.5281/zenodo.24853157}
 }
 ```
